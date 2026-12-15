@@ -10,20 +10,16 @@
   <meta name="theme-color" content="#0d9488">
   <title>أداة التحضير الذكي 👨‍🎓👩‍🎓 - تصميم عبد الرحمن الثقفي</title>
 
-  <!-- أيقونة إيموجي الطلاب للشاشة الرئيسية -->
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d9488'/><text y='.88em' x='6' font-size='68'>👨‍🎓</text></svg>">
   <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d9488'/><text y='.88em' x='6' font-size='68'>👨‍🎓</text></svg>">
 
-  <!-- مكتبة تصدير تقارير Excel -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
-
   <style>
     * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 14px; padding-bottom: 50px; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 14px; padding-bottom: 50px; max-width: 680px; margin-inline: auto; }
     
     .header {
       background: linear-gradient(135deg, #0d9488, #0f766e);
-      color: #fff; padding: 18px; border-radius: 18px;
+      color: #fff; padding: 20px; border-radius: 18px;
       display: flex; align-items: center; gap: 14px;
       box-shadow: 0 6px 16px rgba(13, 148, 136, 0.25);
     }
@@ -33,17 +29,12 @@
       display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .designer-badge {
-      display: inline-block;
-      background: rgba(255, 255, 255, 0.18);
-      color: #fff;
-      font-size: 11px;
-      font-weight: bold;
-      padding: 3px 10px;
-      border-radius: 20px;
-      margin-top: 6px;
+      display: inline-block; background: rgba(255, 255, 255, 0.2);
+      color: #fff; font-size: 11px; font-weight: bold;
+      padding: 3px 12px; border-radius: 20px; margin-top: 6px;
     }
     .card {
-      background: #fff; border-radius: 16px; padding: 16px; margin-top: 14px;
+      background: #fff; border-radius: 16px; padding: 18px; margin-top: 14px;
       box-shadow: 0 2px 10px rgba(0,0,0,0.04);
     }
     .btn {
@@ -53,216 +44,182 @@
       transition: transform 0.1s;
     }
     .btn:active { transform: scale(0.98); }
-    .btn-signin { background: #0d9488; color: #fff; font-size: 16px; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.2); }
-    .btn-schedule { background: #0f766e; color: #fff; }
-    .btn-dark { background: #1e293b; color: #fff; }
-    .btn-excel { background: #15803d; color: #fff; }
+    .btn-copy { background: #0d9488; color: #fff; font-size: 16px; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25); }
+    .btn-madrasati { background: #1e293b; color: #fff; }
 
-    .alert-banner {
-      background: #fef3c7; border: 1px solid #f59e0b; border-right: 5px solid #d97706;
-      padding: 12px; border-radius: 12px; margin-top: 12px; font-size: 13px;
-      display: none; animation: pulse 1.5s infinite;
+    /* تنسيق التبويبات للدليل المصور */
+    .tabs { display: flex; gap: 6px; margin: 12px 0; background: #f1f5f9; padding: 4px; border-radius: 10px; }
+    .tab-btn {
+      flex: 1; padding: 8px; border: none; border-radius: 8px; font-weight: bold;
+      font-size: 13px; cursor: pointer; background: transparent; color: #475569;
     }
-    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.85; } }
+    .tab-btn.active { background: #fff; color: #0f766e; box-shadow: 0 2px 5px rgba(0,0,0,0.06); }
+    .guide-panel { display: none; }
+    .guide-panel.active { display: block; }
 
-    .step-badge {
-      display: inline-block; background: #ccfbf1; color: #0f766e;
-      padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; margin-bottom: 6px;
+    /* بطاقات الخطوات المصورة */
+    .visual-step {
+      display: flex; align-items: flex-start; gap: 12px;
+      background: #f8fafc; border: 1px solid #e2e8f0;
+      padding: 12px; border-radius: 12px; margin-bottom: 10px;
     }
-    .period-row {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 14px;
+    .step-num {
+      background: #0d9488; color: #fff; width: 28px; height: 28px;
+      border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-weight: bold; font-size: 14px; flex-shrink: 0;
     }
-    .period-row:last-child { border-bottom: none; }
-    input[type="time"] {
-      border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-weight: bold; color: #0f766e;
+    .mockup-bar {
+      background: #e2e8f0; border-radius: 8px; padding: 6px 10px;
+      margin-top: 6px; font-size: 12px; color: #334155;
+      display: flex; align-items: center; justify-content: space-between;
+      border: 1px dashed #94a3b8;
     }
     .footer-signature {
-      text-align: center;
-      margin-top: 22px;
-      padding: 12px;
-      font-size: 13px;
-      font-weight: bold;
-      color: #0f766e;
-      background: #e2e8f0;
-      border-radius: 12px;
+      text-align: center; margin-top: 22px; padding: 12px;
+      font-size: 13px; font-weight: bold; color: #0f766e;
+      background: #e2e8f0; border-radius: 12px;
     }
   </style>
 </head>
 <body>
 
-  <!-- رأس الأداة -->
+  <!-- رأس الصفحة -->
   <div class="header">
     <div class="logo">👨‍🎓👩‍🎓</div>
     <div>
-      <h1 style="margin:0; font-size:19px;">أداة التحضير الذكي</h1>
-      <p style="margin:3px 0 0; font-size:12px; opacity:0.92;">ربط مباشر بمدرستي • تحضير بالاستثناء • تصدير Excel</p>
+      <h1 style="margin:0; font-size:20px;">أداة التحضير الذكي</h1>
+      <p style="margin:4px 0 0; font-size:12px; opacity:0.95;">تعمل مباشرة داخل نافذة مدرستي • تحضير بالاستثناء • تصدير Excel</p>
       <div class="designer-badge">تصميم: عبد الرحمن الثقفي</div>
     </div>
   </div>
 
-  <!-- تنبيه تلقائي عند دخول وقت الحصة -->
-  <div class="alert-banner" id="live-alert">
-    🔔 <strong>تنبيه دخول الحصة:</strong> حان الآن موعد <span id="alert-period-name" style="font-weight:bold;">الحصة</span>! افتح مدرستي للتحضير الفوري.
-  </div>
-
-  <!-- القسم 1: تسجيل الدخول المبدئي والربط بالجدول -->
+  <!-- البطاقة 1: نسخ المحرك الذكي المدمج -->
   <div class="card">
-    <span class="step-badge">الخطوة 1 • الربط وتسجيل الدخول</span>
-    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">🔐 الدخول الآمن لحساب المعلم في مدرستي</div>
-    <p style="font-size:12px; color:#64748b; margin:0 0 10px; line-height:1.6;">
-      سجّل دخولك المبدئي في منصة مدرستي لربط جدولك الدراسي وقوائم الطلاب بحصصك مباشرة:
+    <div style="font-weight:bold; font-size:16px; color:#0f766e; margin-bottom:6px;">⚡ الخطوة الأولى: نسخ محرك التحضير الذكي</div>
+    <p style="font-size:13px; color:#475569; margin:0 0 10px; line-height:1.6;">
+      اضغط الزر الأخضر بالأسفل لنسخ كود الأداة (يُنفذ مرة واحدة فقط)، ليعمل معك لاحقاً داخل نفس نافذة منصة مدرستي بلمسة واحدة:
     </p>
-    <button class="btn btn-signin" onclick="signInMadrasati()">🔑 تسجيل الدخول إلى منصة مدرستي</button>
-    <button class="btn btn-schedule" onclick="openSchedule()">📅 الانتقال المباشر إلى الجدول الدراسي</button>
+    <button class="btn btn-copy" id="copy-btn" onclick="copyFullEngine()">📋 نسخ محرك التحضير الذكي المدمج</button>
+    <button class="btn btn-madrasati" onclick="window.open('https://schools.madrasati.sa/Auth/SignIn', '_blank')">🔑 الانتقال إلى تسجيل الدخول في مدرستي</button>
   </div>
 
-  <!-- القسم 2: تفعيل محرك التحضير الذكي داخل الحصة -->
+  <!-- البطاقة 2: الدليل المصور للتثبيت داخل المتصفح -->
   <div class="card">
-    <span class="step-badge">الخطوة 2 • التحضير بنظام الاستثناء</span>
-    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">⚡ تحضير جميع الطلاب واستبعاد الغائبين فقط</div>
-    <p style="font-size:12px; color:#64748b; margin:0 0 10px; line-height:1.6;">
-      انسخ محرك التحضير الذكي وشغّله داخل صفحة الحصة؛ سيعتبر جميع الطلاب <strong>حاضرين ✅</strong> وتزيل علامة الصح من أمام الغائب فقط:
-    </p>
-    <button class="btn btn-dark" onclick="copyMobileBookmarklet()">📋 نسخ محرك التحضير الذكي للحصة</button>
-  </div>
+    <div style="font-weight:bold; font-size:16px; color:#0f766e;">🖼️ الدليل المصوّر للتثبيت (مرة واحدة فقط)</div>
+    <p style="font-size:12px; color:#64748b; margin:4px 0 10px;">اختر نوع جهازك لتظهر لك طريقة تثبيت الأداة في شريط المتصفح:</p>
 
-  <!-- القسم 3: التنبيهات التلقائية لأوقات الحصص -->
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <span style="font-weight:bold; font-size:15px;">⏰ منبه دخول الحصص التلقائي</span>
-      <button onclick="activateAlerts()" id="sound-btn" style="background:#0d9488; color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; cursor:pointer;">
-        تفعيل الصوت 🔔
-      </button>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('iphone', this)">📱 آيفون / آيباد</button>
+      <button class="tab-btn" onclick="switchTab('android', this)">🤖 أندرويد (Chrome)</button>
+      <button class="tab-btn" onclick="switchTab('pc', this)">💻 كمبيوتر</button>
     </div>
-    <div id="periods-container"></div>
+
+    <!-- دليل الآيفون -->
+    <div id="guide-iphone" class="guide-panel active">
+      <div class="visual-step">
+        <div class="step-num">1</div>
+        <div style="width:100%;">
+          <strong>أضف هذه الصفحة للمفضلة في Safari:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">اضغط أيقونة المشاركة بالأسفل ثم اختر <b>إضافة إشارة مرجعية</b> واحفظها باسم:</div>
+          <div class="mockup-bar"><span>⬆️ مشاركة ⬅️ 📑 إضافة إشارة مرجعية</span> <b>👨‍🎓 التحضير الذكي</b></div>
+        </div>
+      </div>
+      <div class="visual-step">
+        <div class="step-num">2</div>
+        <div style="width:100%;">
+          <strong>استبدل الرابط بالكود المنسوخ:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">افتح أيقونة الكتاب 📖 (المفضلة) ⬅️ اضغط <b>تحرير (Edit)</b> ⬅️ اختر <b>👨‍🎓 التحضير الذكي</b> ⬅️ امسح الرابط والصق الكود المنسوخ ثم اضغط <b>تم</b>.</div>
+          <div class="mockup-bar"><span>📖 المفضلة ⬅️ تحرير ⬅️ لصق الكود</span> <b>✅ تم الحفظ</b></div>
+        </div>
+      </div>
+      <div class="visual-step">
+        <div class="step-num">3</div>
+        <div style="width:100%;">
+          <strong>التشغيل اليومي داخل مدرستي:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">عند دخولك لحصة في مدرستي، افتح 📖 المفضلة واضغط على <b>👨‍🎓 التحضير الذكي</b>؛ سيظهر شريط التحضير وتصدير Excel في نفس الصفحة فوراً!</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- دليل الأندرويد -->
+    <div id="guide-android" class="guide-panel">
+      <div class="visual-step">
+        <div class="step-num">1</div>
+        <div style="width:100%;">
+          <strong>احفظ الصفحة بنجمة المفضلة في Chrome:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">اضغط على النقاط الثلاث <b>(⋮)</b> في الأعلى ثم اضغط على أيقونة النجمة <b>(☆)</b>.</div>
+          <div class="mockup-bar"><span>⋮ القائمة ⬅️ ☆ حفظ في الإشارات</span> <b>👨‍🎓 التحضير الذكي</b></div>
+        </div>
+      </div>
+      <div class="visual-step">
+        <div class="step-num">2</div>
+        <div style="width:100%;">
+          <strong>تعديل الرابط ولصق الكود:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">من القائمة <b>(⋮)</b> افتح <b>الإشارات المرجعية</b> ⬅️ اختر <b>تعديل</b> ⬅️ امسح خانة عنوان URL والصق الكود المنسوخ.</div>
+        </div>
+      </div>
+      <div class="visual-step">
+        <div class="step-num">3</div>
+        <div style="width:100%;">
+          <strong>التشغيل اليومي داخل الحصة:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">داخل صفحة الحصة في مدرستي، اكتب في شريط العنوان كلمة <b>التحضير</b> واختر الإشارة ذات النجمة لتعمل الأداة في نفس الصفحة فوراً!</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- دليل الكمبيوتر -->
+    <div id="guide-pc" class="guide-panel">
+      <div class="visual-step">
+        <div class="step-num">1</div>
+        <div style="width:100%;">
+          <strong>إظهار شريط الإشارات المرجعية:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">اضغط <b>Ctrl + Shift + B</b> لإظهار شريط المفضلة أعلى المتصفح.</div>
+        </div>
+      </div>
+      <div class="visual-step">
+        <div class="step-num">2</div>
+        <div style="width:100%;">
+          <strong>إضافة الأداة للشريط:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">اضغط بالزر الأيمن على شريط المفضلة ⬅️ <b>إضافة صفحة (Add page)</b> ⬅️ اكتب الاسم <b>👨‍🎓 التحضير الذكي</b> وفي خانة الرابط الصق الكود المنسوخ.</div>
+        </div>
+      </div>
+      <div class="visual-step">
+        <div class="step-num">3</div>
+        <div style="width:100%;">
+          <strong>الاستخدام بضغطة واحدة:</strong>
+          <div style="font-size:12px; color:#475569; margin-top:3px;">عند فتح أي حصة في مدرستي، اضغط على زر <b>👨‍🎓 التحضير الذكي</b> من الشريط العلوي وسيتم تحضير الكل وتجهيز زر Excel في نفس الصفحة.</div>
+        </div>
+      </div>
+    </div>
   </div>
 
-  <!-- القسم 4: اعتماد وتصدير كشف Excel -->
-  <div class="card">
-    <span class="step-badge">الخطوة 3 • التوثيق</span>
-    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">📊 تصدير تقرير الحضور والغياب (Excel)</div>
-    <p style="font-size:12px; color:#64748b; margin:0 0 8px;">
-      بعد اعتماد التحضير في مدرستي، حمّل كشف الحصة فوراً بصيغة Excel:
-    </p>
-    <button class="btn btn-excel" onclick="downloadExcelReport()">📥 تحميل كشف الحضور والغياب (.xlsx)</button>
-  </div>
-
-  <!-- تذييل التوقيع الثابت -->
+  <!-- تذييل التوقيع -->
   <div class="footer-signature">
     ✨ أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي ✨
   </div>
 
   <script>
-    let periods = JSON.parse(localStorage.getItem('smart_periods')) || [
-      { id: 1, name: 'الحصة الأولى', time: '07:00' },
-      { id: 2, name: 'الحصة الثانية', time: '07:50' },
-      { id: 3, name: 'الحصة الثالثة', time: '08:40' },
-      { id: 4, name: 'الحصة الرابعة', time: '09:50' },
-      { id: 5, name: 'الحصة الخامسة', time: '10:40' },
-      { id: 6, name: 'الحصة السادسة', time: '11:30' }
-    ];
-
-    let soundActive = false;
-    let triggeredToday = new Set();
-
-    function renderPeriods() {
-      const container = document.getElementById('periods-container');
-      container.innerHTML = periods.map((p, idx) => `
-        <div class="period-row">
-          <span><strong>${p.name}</strong></span>
-          <input type="time" value="${p.time}" onchange="updatePeriodTime(${idx}, this.value)">
-        </div>
-      `).join('');
+    function switchTab(platform, btn) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.guide-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('guide-' + platform).classList.add('active');
     }
 
-    function updatePeriodTime(index, newTime) {
-      periods[index].time = newTime;
-      localStorage.setItem('smart_periods', JSON.stringify(periods));
-    }
+    // المحرك الكامل: يعمل داخل نفس نافذة مدرستي (تحضير بالاستثناء + تنبيه + تصدير Excel مباشر)
+    function copyFullEngine() {
+      const bookmarkletCode = `javascript:(function(){if(document.getElementById('sa-inpage-bar'))return;const rows=Array.from(document.querySelectorAll('table tbody tr')).filter(tr=>tr.querySelector('select,input[type="radio"]'));if(!rows.length){alert('⚠️ يرجى الدخول إلى صفحة رصد الغياب داخل الحصة أولاً، ثم الضغط على أداة التحضير الذكي.');return;}try{const ctx=new(window.AudioContext||window.webkitAudioContext)();const osc=ctx.createOscillator();osc.frequency.setValueAtTime(780,ctx.currentTime);osc.connect(ctx.destination);osc.start();osc.stop(ctx.currentTime+0.18);}catch(e){}const bar=document.createElement('div');bar.id='sa-inpage-bar';bar.style.cssText='position:fixed;bottom:14px;left:14px;right:14px;background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:12px 16px;border-radius:14px;z-index:999999;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;font-family:Tahoma,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,0.28);direction:rtl;';bar.innerHTML='<div><div style="font-weight:bold;font-size:14px;">👨‍🎓👩‍🎓 أداة التحضير الذكي <span id="sa-counter" style="background:rgba(255,255,255,0.22);padding:2px 8px;border-radius:6px;font-size:12px;margin-right:6px;"></span></div><div style="font-size:11px;opacity:0.95;margin-top:2px;">الجميع حاضرون — أزل علامة الصح عن الغائب فقط • <b>تصميم: عبد الرحمن الثقفي</b></div></div><div style="display:flex;gap:8px;"><button id="sa-excel-btn" type="button" style="background:#15803d;color:#fff;border:1px solid #fff;padding:8px 12px;border-radius:8px;font-weight:bold;font-size:12px;cursor:pointer;">📥 تصدير Excel</button><button id="sa-close-btn" type="button" style="background:rgba(255,255,255,0.2);color:#fff;border:none;padding:8px 10px;border-radius:8px;font-weight:bold;cursor:pointer;">✕</button></div>';document.body.appendChild(bar);function updateCount(){const p=document.querySelectorAll('.sa-cb:checked').length;const a=rows.length-p;document.getElementById('sa-counter').textContent='حاضر: '+p+' | غائب: '+a;}function setRow(tr,present){tr.style.backgroundColor=present?'#ecfdf5':'#fef2f2';const kw=present?'حاضر':'غائب';const sel=tr.querySelector('select');if(sel){for(let o of sel.options){if(o.text.includes(kw)){sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));break;}}}tr.querySelectorAll('input[type="radio"]').forEach(r=>{const l=document.querySelector('label[for="'+r.id+'"]')||r.parentElement;if(l&&l.textContent.includes(kw))r.click();});updateCount();}rows.forEach(tr=>{const td=document.createElement('td');td.style.cssText='text-align:center;vertical-align:middle;';td.innerHTML='<input type="checkbox" class="sa-cb" checked style="width:22px;height:22px;accent-color:#0d9488;cursor:pointer;">';tr.prepend(td);setRow(tr,true);td.querySelector('input').addEventListener('change',e=>setRow(tr,e.target.checked));});document.getElementById('sa-close-btn').onclick=()=>bar.remove();document.getElementById('sa-excel-btn').onclick=function(){const today=new Date().toLocaleDateString('ar-SA');let csv='\uFEFFم,اسم الطالب,حالة الحضور,التاريخ,ملاحظات\\n';rows.forEach((tr,i)=>{const name=Array.from(tr.querySelectorAll('td')).slice(1).map(c=>c.innerText.trim().replace(/,/g,' ')).find(t=>t.length>3)||('طالب '+(i+1));const st=tr.querySelector('.sa-cb').checked?'حاضر':'غائب';csv+=(i+1)+','+name+','+st+','+today+',أداة التحضير الذكي - تصميم عبد الرحمن الثقفي\\n';});const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='كشف_التحضير_الذكي_'+today.replace(/\//g,'-')+'.csv';a.click();};})();`;
 
-    function activateAlerts() {
-      soundActive = true;
-      playTone();
-      const btn = document.getElementById('sound-btn');
-      btn.textContent = 'التنبيه مفعل ✅';
-      btn.style.background = '#15803d';
-      if ("Notification" in window) Notification.requestPermission();
-    }
-
-    function playTone() {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        osc.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.35);
-      } catch (e) {}
-    }
-
-    setInterval(() => {
-      const now = new Date();
-      const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-      periods.forEach(p => {
-        if (p.time === hhmm && !triggeredToday.has(p.id)) {
-          triggeredToday.add(p.id);
-          document.getElementById('alert-period-name').textContent = p.name;
-          document.getElementById('live-alert').style.display = 'block';
-          if (soundActive) playTone();
-          if ("Notification" in window && Notification.permission === "granted") {
-            new Notification("أداة التحضير الذكي - تصميم عبد الرحمن الثقفي", { body: `حان الآن موعد ${p.name}!` });
-          }
-        }
-      });
-    }, 15000);
-
-    // رابط تسجيل الدخول الرسمي في منصة مدرستي
-    function signInMadrasati() {
-      window.open('https://schools.madrasati.sa/Auth/SignIn', '_blank');
-    }
-
-    // رابط الجدول الدراسي بعد إتمام الدخول
-    function openSchedule() {
-      window.open('https://schools.madrasati.sa/SchoolSchedule', '_blank');
-    }
-
-    // كود الحقن الذكي داخل صفحة الحصة في مدرستي
-    function copyMobileBookmarklet() {
-      const script = `javascript:(function(){if(document.getElementById('sa-mob-bar'))return;const rows=Array.from(document.querySelectorAll('table tbody tr')).filter(tr=>tr.querySelector('select,input[type="radio"]'));if(!rows.length){alert('يرجى فتح صفحة رصد الغياب داخل الحصة أولاً');return;}const bar=document.createElement('div');bar.id='sa-mob-bar';bar.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;background:#0f766e;color:#fff;padding:12px 14px;border-radius:14px;z-index:999999;display:flex;justify-content:space-between;align-items:center;font-family:Tahoma;box-shadow:0 4px 15px rgba(0,0,0,0.3);direction:rtl;';bar.innerHTML='<div><b>👨‍🎓👩‍🎓 أداة التحضير الذكي</b><div style="font-size:11px;">أزل علامة الصح عن الغائب فقط • تصميم: عبد الرحمن الثقفي</div></div><button id="sa-save-btn" style="background:#fff;color:#0f766e;border:none;padding:8px 14px;border-radius:8px;font-weight:bold;cursor:pointer;">اعتماد الكشف ✅</button>';document.body.appendChild(bar);function setRow(tr,present){tr.style.backgroundColor=present?'#ecfdf5':'#fef2f2';const kw=present?'حاضر':'غائب';const sel=tr.querySelector('select');if(sel){for(let o of sel.options){if(o.text.includes(kw)){sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));break;}}}tr.querySelectorAll('input[type="radio"]').forEach(r=>{const l=document.querySelector('label[for="'+r.id+'"]')||r.parentElement;if(l&&l.textContent.includes(kw))r.click();});}rows.forEach(tr=>{const td=document.createElement('td');td.style.textAlign='center';td.innerHTML='<input type="checkbox" class="sa-cb" checked style="width:22px;height:22px;accent-color:#0d9488;">';tr.prepend(td);setRow(tr,true);td.querySelector('input').addEventListener('change',e=>setRow(tr,e.target.checked));});document.getElementById('sa-save-btn').onclick=function(){const rep=rows.map((tr,i)=>{const name=Array.from(tr.querySelectorAll('td')).slice(1).map(c=>c.innerText.trim()).find(t=>t.length>3)||('طالب '+(i+1));const ok=tr.querySelector('.sa-cb').checked;return{"م":i+1,"اسم الطالب":name,"الحالة":ok?"حاضر":"غائب","التاريخ":new Date().toLocaleDateString('ar-SA'),"الأداة":"أداة التحضير الذكي - تصميم عبد الرحمن الثقفي"};});navigator.clipboard.writeText(JSON.stringify(rep));alert('تم تجهيز الكشف بنجاح! اضغط حفظ في مدرستي ثم حمل ملف Excel من الأداة. (تصميم: عبد الرحمن الثقفي)');};})();`;
-      navigator.clipboard.writeText(script).then(() => {
-        alert('✅ تم نسخ محرك التحضير الذكي (تصميم: عبد الرحمن الثقفي)!\n\nاحفظه في مفضلة المتصفح، وعند دخولك لحصة في مدرستي اضغط عليه ليتم تظليل جميع الطلاب كحاضرين فوراً.');
+      navigator.clipboard.writeText(bookmarkletCode).then(() => {
+        const btn = document.getElementById('copy-btn');
+        btn.textContent = '✅ تم نسخ المحرك الذكي بنجاح!';
+        btn.style.background = '#15803d';
+        setTimeout(() => {
+          btn.textContent = '📋 نسخ محرك التحضير الذكي المدمج';
+          btn.style.background = '#0d9488';
+        }, 3000);
       });
     }
-
-    // تصدير ملف Excel
-    async function downloadExcelReport() {
-      let rows = [];
-      try {
-        const clip = await navigator.clipboard.readText();
-        if (clip.startsWith('[')) rows = JSON.parse(clip);
-      } catch (e) {}
-
-      const today = new Date().toLocaleDateString('ar-SA');
-      if (rows.length === 0) {
-        rows = [{
-          "م": 1,
-          "اسم الطالب": "نموذج كشف الحصة (يُعبأ تلقائياً بعد اعتماد الحصة)",
-          "الحالة": "حاضر",
-          "التاريخ": today,
-          "الأداة": "أداة التحضير الذكي - تصميم عبد الرحمن الثقفي"
-        }];
-      }
-
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "كشف الحضور");
-      const dateStr = today.replace(/\//g, '-');
-      XLSX.writeFile(wb, `تقرير_التحضير_الذكي_${dateStr}.xlsx`);
-    }
-
-    renderPeriods();
   </script>
 </body>
 </html>
