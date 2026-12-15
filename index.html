@@ -1,406 +1,236 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="التحضير الذكي">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="theme-color" content="#0f766e">
-  <title>أداة التحضير الذكي 👥 - تصميم عبد الرحمن الثقفي</title>
+// ==UserScript==
+// @name         أداة التحضير الذكي - منصة مدرستي
+// @namespace    https://althagafi993.github.io/smart-attendance/
+// @version      5.0
+// @description  تحضير الطلاب وحفظ الغياب بضغطة زر داخل منصة مدرستي مع منبه بداية الحصة وطباعة الكشوف. تصميم: عبد الرحمن الثقفي.
+// @author       عبد الرحمن الثقفي
+// @match        https://schools.madrasati.sa/*
+// @grant        none
+// ==/UserScript==
 
-  <!-- أيقونة الرؤوس الرمادية الثلاثة الموحدة للشاشة الرئيسية والمتصفح -->
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f766e'/><g fill='%23e2e8f0'><circle cx='50' cy='34' r='13'/><path d='M28 72c0-12 10-20 22-20s22 8 22 20z'/><circle cx='25' cy='40' r='9' opacity='0.8'/><path d='M10 70c0-9 7-15 15-15 4 0 8 1 11 4-5 3-8 8-8 11H10z' opacity='0.8'/><circle cx='75' cy='40' r='9' opacity='0.8'/><path d='M90 70c0-9-7-15-15-15-4 0-8 1-11 4 5 3 8 8 8 11h18z' opacity='0.8'/></g></svg>">
-  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f766e'/><g fill='%23e2e8f0'><circle cx='50' cy='34' r='13'/><path d='M28 72c0-12 10-20 22-20s22 8 22 20z'/><circle cx='25' cy='40' r='9' opacity='0.8'/><path d='M10 70c0-9 7-15 15-15 4 0 8 1 11 4-5 3-8 8-8 11H10z' opacity='0.8'/><circle cx='75' cy='40' r='9' opacity='0.8'/><path d='M90 70c0-9-7-15-15-15-4 0-8 1-11 4 5 3 8 8 8 11h18z' opacity='0.8'/></g></svg>">
+(function() {
+  'use strict';
 
-  <!-- مكتبة تصدير Excel الموثوقة -->
-  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  // 1. منبه بداية الحصة التلقائي داخل منصة مدرستي
+  const classSchedule = [
+    { name: "الحصة الأولى", hour: 7, minute: 0 },
+    { name: "الحصة الثانية", hour: 7, minute: 50 },
+    { name: "الحصة الثالثة", hour: 8, minute: 40 },
+    { name: "الحصة الرابعة", hour: 9, minute: 50 },
+    { name: "الحصة الخامسة", hour: 10, minute: 40 },
+    { name: "الحصة السادسة", hour: 11, minute: 30 }
+  ];
+  const alertedPeriods = new Set();
 
-  <style>
-    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 14px; padding-bottom: 50px; max-width: 720px; margin-inline: auto; }
-    
-    .header {
-      background: linear-gradient(135deg, #0d9488, #0f766e);
-      color: #fff; padding: 18px; border-radius: 18px;
-      display: flex; align-items: center; gap: 14px;
-      box-shadow: 0 6px 16px rgba(13, 148, 136, 0.25);
+  setInterval(() => {
+    const now = new Date();
+    const current = classSchedule.find(c => c.hour === now.getHours() && c.minute === now.getMinutes());
+    if (current && !alertedPeriods.has(current.name)) {
+      alertedPeriods.add(current.name);
+      playAlertTone();
+      showTopNotification(`🔔 تنبيه بداية الحصة: حان الآن موعد ${current.name}! (أداة التحضير الذكي - تصميم: عبد الرحمن الثقفي)`);
     }
-    .logo-box {
-      background: rgba(255,255,255,0.16);
-      width: 62px; height: 62px; border-radius: 16px;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    .designer-badge {
-      display: inline-block; background: rgba(255, 255, 255, 0.2);
-      color: #fff; font-size: 11px; font-weight: bold;
-      padding: 3px 12px; border-radius: 20px; margin-top: 6px;
-    }
-    .card {
-      background: #fff; border-radius: 16px; padding: 16px; margin-top: 14px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
-    }
-    .btn {
-      width: 100%; padding: 13px; border: none; border-radius: 12px;
-      font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 8px;
-      display: flex; align-items: center; justify-content: center; gap: 8px;
-      transition: 0.15s;
-    }
-    .btn:active { transform: scale(0.98); }
-    .btn-primary { background: #0d9488; color: #fff; font-size: 15px; }
-    .btn-excel { background: #15803d; color: #fff; }
-    .btn-secondary { background: #e2e8f0; color: #334155; }
+  }, 15000);
 
-    .alert-banner {
-      background: #fef3c7; border: 1px solid #f59e0b; border-right: 5px solid #d97706;
-      padding: 12px; border-radius: 12px; margin-top: 12px; font-size: 13px;
-      display: none;
+  function playAlertTone() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      osc.frequency.setValueAtTime(820, ctx.currentTime);
+      osc.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.35);
+    } catch (e) {}
+  }
+
+  function showTopNotification(msg) {
+    const banner = document.createElement('div');
+    banner.style.cssText = 'position:fixed; top:15px; left:50%; transform:translateX(-50%); background:#0f766e; color:#fff; padding:12px 22px; border-radius:12px; z-index:999999; font-family:Tahoma; font-size:14px; font-weight:bold; box-shadow:0 6px 20px rgba(0,0,0,0.25); direction:rtl;';
+    banner.textContent = msg;
+    document.body.appendChild(banner);
+    setTimeout(() => banner.remove(), 12000);
+  }
+
+  // 2. الأيقونة واللوحة العائمة داخل صفحة الحصة في منصة مدرستي
+  function initFloatingSmartTool() {
+    if (document.getElementById('sa-floating-widget')) return;
+
+    const studentRows = Array.from(document.querySelectorAll('table tbody tr')).filter(tr =>
+      tr.querySelector('select, input[type="radio"]')
+    );
+    if (studentRows.length === 0) return;
+
+    // إضافة عمود علامة الصح للطلاب (الجميع حاضر افتراضياً)
+    const headRow = studentRows[0].closest('table').querySelector('thead tr');
+    if (headRow && !headRow.querySelector('.sa-th')) {
+      const th = document.createElement('th');
+      th.className = 'sa-th';
+      th.textContent = 'حاضر';
+      th.style.cssText = 'text-align:center; background:#0f766e; color:#fff; padding:8px;';
+      headRow.prepend(th);
     }
-    .stats-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      background: #f8fafc; padding: 10px 14px; border-radius: 12px;
-      border: 1px solid #e2e8f0; margin: 10px 0; font-size: 13px; font-weight: bold;
-    }
-    .student-row {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 11px 12px; border-radius: 10px; margin-bottom: 6px;
-      border: 1px solid #e2e8f0; transition: 0.2s; cursor: pointer;
-    }
-    .student-row.present { background: #ecfdf5; border-color: #a7f3d0; }
-    .student-row.absent { background: #fef2f2; border-color: #fecaca; }
-    .student-check { width: 22px; height: 22px; accent-color: #0d9488; cursor: pointer; }
 
-    textarea, select, input[type="text"], input[type="time"] {
-      width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 10px;
-      font-size: 14px; margin-top: 6px;
-    }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .footer-signature {
-      text-align: center; margin-top: 22px; padding: 12px;
-      font-size: 13px; font-weight: bold; color: #0f766e;
-      background: #e2e8f0; border-radius: 12px;
-    }
-  </style>
-</head>
-<body>
+    studentRows.forEach((row) => {
+      const td = document.createElement('td');
+      td.style.cssText = 'text-align:center; vertical-align:middle;';
+      td.innerHTML = `<input type="checkbox" class="sa-cb" checked style="width:20px; height:20px; accent-color:#0d9488; cursor:pointer;">`;
+      row.prepend(td);
+      setRowAttendance(row, true);
 
-  <!-- رأس الصفحة مع أيقونة الثلاث رؤوس الرمادية -->
-  <div class="header">
-    <div class="logo-box">
-      <svg width="42" height="42" viewBox="0 0 100 100" fill="#e2e8f0">
-        <circle cx="50" cy="34" r="14"/>
-        <path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
-        <circle cx="23" cy="40" r="10" opacity="0.82"/>
-        <path d="M7 74c0-10 7-16 16-16 4 0 8 1 11 4-5 3-8 8-8 12H7z" opacity="0.82"/>
-        <circle cx="77" cy="40" r="10" opacity="0.82"/>
-        <path d="M93 74c0-10-7-16-16-16-4 0-8 1-11 4 5 3 8 8 8 12h19z" opacity="0.82"/>
-      </svg>
-    </div>
-    <div>
-      <h1 style="margin:0; font-size:20px;">أداة التحضير الذكي</h1>
-      <p style="margin:3px 0 0; font-size:12px; opacity:0.95;">تحضير بنظام الاستثناء • تنبيه الحصص • تقارير Excel</p>
-      <div class="designer-badge">تصميم: عبد الرحمن الثقفي</div>
-    </div>
-  </div>
+      td.querySelector('.sa-cb').addEventListener('change', (e) => {
+        setRowAttendance(row, e.target.checked);
+        updateLiveStats();
+      });
+    });
 
-  <!-- تنبيه دخول الحصة -->
-  <div class="alert-banner" id="live-alert">
-    🔔 <strong>تنبيه دخول الحصة:</strong> حان الآن موعد <span id="alert-period-name" style="font-weight:bold;">الحصة</span>!
-  </div>
+    // إنشاء الأيقونة واللوحة العائمة في زاوية صفحة مدرستي
+    const widget = document.createElement('div');
+    widget.id = 'sa-floating-widget';
+    widget.style.cssText = `
+      position: fixed; bottom: 20px; left: 20px; z-index: 999999;
+      background: #ffffff; border: 2px solid #0d9488; border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.22); font-family: Tahoma, sans-serif;
+      width: 315px; direction: rtl; overflow: hidden;
+    `;
 
-  <!-- البطاقة 1: الدخول الآمن إلى منصة مدرستي (الرابط الرسمي الصحيح) -->
-  <div class="card">
-    <div style="font-weight:bold; font-size:15px; color:#0f766e;">🏫 البوابة الرسمية لمنصة مدرستي</div>
-    <p style="font-size:12px; color:#64748b; margin:4px 0 8px;">افتح الصفحة الرئيسية الآمنة لمنصة مدرستي لرصد الغياب المعتمد:</p>
-    <a href="https://schools.madrasati.sa" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
-      <button type="button" class="btn btn-primary">🚀 الدخول الآمن إلى منصة مدرستي</button>
-    </a>
-  </div>
-
-  <!-- البطاقة 2: كشف التحضير الذكي (نظام الاستثناء: الجميع حاضر وأزل الصح عن الغائب) -->
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-weight:bold; font-size:15px; color:#0f766e;">✅ كشف التحضير الذكي (استبعاد الغائبين)</span>
-      <button type="button" onclick="toggleSetup()" style="background:#f1f5f9; border:1px solid #cbd5e1; padding:5px 10px; border-radius:8px; font-size:12px; font-weight:bold; cursor:pointer;">
-        ⚙️ إدارة الفصول والطلاب
-      </button>
-    </div>
-
-    <!-- قسم إضافة/استيراد أسماء الطلاب مرة واحدة -->
-    <div id="setup-box" style="display:none; background:#f8fafc; padding:12px; border-radius:12px; margin-top:10px; border:1px solid #e2e8f0;">
-      <label style="font-size:12px; font-weight:bold;">اسم الفصل / الشعبة:</label>
-      <input type="text" id="class-name-input" placeholder="مثال: أول ثانوي - شعبة 1">
-      
-      <label style="font-size:12px; font-weight:bold; display:block; margin-top:8px;">الصق أسماء طلاب الفصل (كل طالب في سطر) أو استورد ملف Excel:</label>
-      <textarea id="students-textarea" rows="5" placeholder="أحمد محمد الغامدي
-سعد خالد الزهراني
-فيصل عبد الله المالكي"></textarea>
-      
-      <div class="grid-2" style="margin-top:6px;">
-        <button type="button" class="btn btn-primary" onclick="saveClassList()">💾 حفظ قائمة الفصل</button>
-        <label class="btn btn-secondary" style="margin-top:8px;">
-          📂 استيراد من Excel
-          <input type="file" accept=".xlsx,.xls,.csv" onchange="importFromExcel(event)" style="display:none;">
-        </label>
+    widget.innerHTML = `
+      <div id="sa-widget-header" style="background:linear-gradient(135deg,#0d9488,#0f766e); color:#fff; padding:12px 14px; display:flex; align-items:center; justify-content:space-between; cursor:pointer;">
+        <div style="display:flex; align-items:center; gap:8px;">
+          <svg width="28" height="28" viewBox="0 0 100 100" fill="#e2e8f0">
+            <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
+            <circle cx="23" cy="40" r="10" opacity="0.8"/><path d="M7 74c0-10 7-16 16-16 4 0 8 1 11 4-5 3-8 8-8 12H7z" opacity="0.8"/>
+            <circle cx="77" cy="40" r="10" opacity="0.8"/><path d="M93 74c0-10-7-16-16-16-4 0-8 1-11 4 5 3 8 8 8 12h19z" opacity="0.8"/>
+          </svg>
+          <div>
+            <div style="font-weight:bold; font-size:14px;">أداة التحضير الذكي</div>
+            <div style="font-size:10px; opacity:0.9;">تصميم: عبد الرحمن الثقفي</div>
+          </div>
+        </div>
+        <span id="sa-toggle-icon" style="font-weight:bold; font-size:16px;">—</span>
       </div>
-    </div>
 
-    <!-- اختيار الفصل والحصة -->
-    <div class="grid-2" style="margin-top:10px;">
-      <div>
-        <label style="font-size:12px; color:#64748b;">اختر الفصل:</label>
-        <select id="class-selector" onchange="loadSelectedClass()"></select>
+      <div id="sa-widget-body" style="padding:12px;">
+        <div id="sa-stats" style="background:#f1f5f9; padding:8px; border-radius:8px; text-align:center; font-weight:bold; font-size:13px; color:#0f766e; margin-bottom:10px;"></div>
+
+        <button id="sa-save-madrasati" type="button" style="width:100%; background:#0d9488; color:#fff; border:none; padding:11px; border-radius:10px; font-weight:bold; font-size:14px; cursor:pointer; margin-bottom:8px;">
+          💾 حفظ الغياب في مدرستي الآن
+        </button>
+
+        <div style="font-size:11px; color:#64748b; font-weight:bold; margin:6px 0 4px;">🖨️ خيارات الطباعة الفورية:</div>
+        <div style="display:grid; grid-template-columns:1fr; gap:5px;">
+          <button id="sa-print-all" type="button" style="background:#f8fafc; border:1px solid #cbd5e1; color:#1e293b; padding:7px; border-radius:8px; font-weight:bold; font-size:12px; cursor:pointer;">📄 طباعة الكشف كاملاً</button>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+            <button id="sa-print-present" type="button" style="background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; padding:7px; border-radius:8px; font-weight:bold; font-size:11px; cursor:pointer;">✅ الحاضرون فقط</button>
+            <button id="sa-print-absent" type="button" style="background:#fef2f2; border:1px solid #fecaca; color:#991b1b; padding:7px; border-radius:8px; font-weight:bold; font-size:11px; cursor:pointer;">❌ الغائبون فقط</button>
+          </div>
+        </div>
       </div>
-      <div>
-        <label style="font-size:12px; color:#64748b;">اختر الحصة:</label>
-        <select id="period-selector">
-          <option>الحصة الأولى</option>
-          <option>الحصة الثانية</option>
-          <option>الحصة الثالثة</option>
-          <option>الحصة الرابعة</option>
-          <option>الحصة الخامسة</option>
-          <option>الحصة السادسة</option>
-          <option>الحصة السابعة</option>
-        </select>
-      </div>
-    </div>
+    `;
 
-    <!-- شريط الإحصائيات الفوري -->
-    <div class="stats-bar">
-      <span style="color:#065f46;">الحضور: <span id="count-present">0</span></span>
-      <span style="color:#991b1b;">الغياب: <span id="count-absent">0</span></span>
-      <button type="button" onclick="markAllPresent()" style="background:#0d9488; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:12px; cursor:pointer;">
-        تحضير الجميع ✅
-      </button>
-    </div>
+    document.body.appendChild(widget);
 
-    <!-- قائمة الطلاب التفاعلية -->
-    <div id="students-list-container"></div>
-
-    <!-- أزرار التصدير والنسخ السريع للغائبين -->
-    <div class="grid-2" style="margin-top:10px;">
-      <button type="button" class="btn btn-excel" onclick="exportExcel()">📥 تصدير كشف Excel</button>
-      <button type="button" class="btn btn-secondary" onclick="copyAbsentNames()">📋 نسخ أسماء الغائبين</button>
-    </div>
-  </div>
-
-  <!-- البطاقة 3: منبه الحصص التلقائي -->
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-weight:bold; font-size:15px; color:#0f766e;">⏰ منبه دخول الحصص</span>
-      <button type="button" id="sound-btn" onclick="activateSound()" style="background:#0d9488; color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; cursor:pointer;">
-        تفعيل الصوت 🔔
-      </button>
-    </div>
-    <div id="times-container" style="margin-top:8px;"></div>
-  </div>
-
-  <!-- تذييل التوقيع -->
-  <div class="footer-signature">
-    ✨ أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي ✨
-  </div>
-
-  <script>
-    // بيانات الفصول المحفوظة محلياً في جهاز المعلم بأمان تام
-    let classesData = JSON.parse(localStorage.getItem('smart_classes_v4')) || {
-      "فصل تجريبي (اضغط إدارة الفصول للتعديل)": [
-        "أحمد محمد الزهراني",
-        "خالد عبد الله الغامدي",
-        "سعد فهد المالكي",
-        "عمر سلطان الحارثي",
-        "فيصل ناصر القحطاني"
-      ]
+    document.getElementById('sa-widget-header').onclick = () => {
+      const body = document.getElementById('sa-widget-body');
+      const icon = document.getElementById('sa-toggle-icon');
+      const isHidden = body.style.display === 'none';
+      body.style.display = isHidden ? 'block' : 'none';
+      icon.textContent = isHidden ? '—' : '+';
     };
 
-    let currentStudents = [];
-    let soundEnabled = false;
-    let notified = new Set();
-
-    let periodTimes = JSON.parse(localStorage.getItem('smart_times_v4')) || [
-      { name: "الحصة الأولى", time: "07:00" },
-      { name: "الحصة الثانية", time: "07:50" },
-      { name: "الحصة الثالثة", time: "08:40" },
-      { name: "الحصة الرابعة", time: "09:50" },
-      { name: "الحصة الخامسة", time: "10:40" },
-      { name: "الحصة السادسة", time: "11:30" }
-    ];
-
-    function toggleSetup() {
-      const box = document.getElementById('setup-box');
-      box.style.display = box.style.display === 'none' ? 'block' : 'none';
-    }
-
-    function populateClassSelector() {
-      const sel = document.getElementById('class-selector');
-      sel.innerHTML = Object.keys(classesData).map(c => `<option value="${c}">${c}</option>`).join('');
-      loadSelectedClass();
-    }
-
-    function loadSelectedClass() {
-      const className = document.getElementById('class-selector').value;
-      const names = classesData[className] || [];
-      // الافتراضي: جميع الطلاب حاضرون (present: true)
-      currentStudents = names.map(name => ({ name, present: true }));
-      renderStudents();
-    }
-
-    function renderStudents() {
-      const container = document.getElementById('students-list-container');
-      if (currentStudents.length === 0) {
-        container.innerHTML = '<div style="text-align:center; color:#64748b; padding:15px;">لا يوجد طلاب في هذا الفصل. اضغط "إدارة الفصول والطلاب" لإضافتهم.</div>';
-        updateStats();
-        return;
+    document.getElementById('sa-save-madrasati').onclick = () => {
+      const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"]')).find(
+        el => (el.textContent || el.value || '').includes('حفظ') && !el.id.startsWith('sa-')
+      );
+      if (saveBtn) {
+        saveBtn.click();
+      } else {
+        alert('تم تحديث حالات الطلاب. اضغط زر الحفظ المعتمد في منصة مدرستي.');
       }
+    };
 
-      container.innerHTML = currentStudents.map((st, idx) => `
-        <div class="student-row ${st.present ? 'present' : 'absent'}" onclick="toggleStudent(${idx})">
-          <div>
-            <span style="font-weight:bold; font-size:14px;">${idx + 1}. ${st.name}</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span style="font-size:12px; font-weight:bold; color:${st.present ? '#065f46' : '#991b1b'};">
-              ${st.present ? 'حاضر' : 'غائب'}
-            </span>
-            <input type="checkbox" class="student-check" ${st.present ? 'checked' : ''} onclick="event.stopPropagation(); toggleStudent(${idx});">
-          </div>
-        </div>
-      `).join('');
-      updateStats();
+    document.getElementById('sa-print-all').onclick = () => printFilteredList(studentRows, 'all');
+    document.getElementById('sa-print-present').onclick = () => printFilteredList(studentRows, 'present');
+    document.getElementById('sa-print-absent').onclick = () => printFilteredList(studentRows, 'absent');
+
+    function updateLiveStats() {
+      const p = document.querySelectorAll('.sa-cb:checked').length;
+      const a = studentRows.length - p;
+      document.getElementById('sa-stats').textContent = `الحضور: ${p} طالب  |  الغياب: ${a} طالب`;
     }
+    updateLiveStats();
+  }
 
-    function toggleStudent(index) {
-      currentStudents[index].present = !currentStudents[index].present;
-      renderStudents();
-    }
+  function setRowAttendance(row, isPresent) {
+    row.style.backgroundColor = isPresent ? '#ecfdf5' : '#fef2f2';
+    const kw = isPresent ? 'حاضر' : 'غائب';
 
-    function markAllPresent() {
-      currentStudents.forEach(s => s.present = true);
-      renderStudents();
-    }
-
-    function updateStats() {
-      const presentCount = currentStudents.filter(s => s.present).length;
-      const absentCount = currentStudents.length - presentCount;
-      document.getElementById('count-present').textContent = presentCount;
-      document.getElementById('count-absent').textContent = absentCount;
-    }
-
-    function saveClassList() {
-      const cName = document.getElementById('class-name-input').value.trim();
-      const rawText = document.getElementById('students-textarea').value.trim();
-      if (!cName || !rawText) {
-        alert('يرجى كتابة اسم الفصل وأسماء الطلاب.');
-        return;
+    const select = row.querySelector('select');
+    if (select) {
+      for (let opt of select.options) {
+        if (opt.text.includes(kw)) {
+          select.value = opt.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          return;
+        }
       }
-      const list = rawText.split('\n').map(s => s.trim()).filter(s => s.length > 1);
-      classesData[cName] = list;
-      localStorage.setItem('smart_classes_v4', JSON.stringify(classesData));
-      populateClassSelector();
-      document.getElementById('class-selector').value = cName;
-      loadSelectedClass();
-      toggleSetup();
-      alert(`✅ تم حفظ (${list.length}) طالب في "${cName}" بنجاح!`);
     }
+    row.querySelectorAll('input[type="radio"]').forEach((r) => {
+      const lbl = document.querySelector(`label[for="${r.id}"]`) || r.parentElement;
+      if (lbl && lbl.textContent.includes(kw)) r.click();
+    });
+  }
 
-    function importFromExcel(event) {
-      const file = event.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = function(e) {
-        const data = new Uint8Array(e.target.result);
-        const wb = XLSX.read(data, { type: 'array' });
-        const sheet = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
-        const extractedNames = rows.flat().map(v => String(v || '').trim()).filter(v => v.length > 3 && isNaN(v));
-        document.getElementById('students-textarea').value = extractedNames.join('\n');
-        if (!document.getElementById('class-name-input').value) {
-          document.getElementById('class-name-input').value = file.name.replace(/\.[^/.]+$/, "");
-        }
-      };
-      reader.readAsArrayBuffer(file);
-    }
+  function printFilteredList(rows, mode) {
+    const titles = {
+      all: 'كشف الحضور والغياب الكامل',
+      present: 'كشف الطلاب الحاضرين فقط',
+      absent: 'كشف الطلاب الغائبين فقط'
+    };
 
-    function exportExcel() {
-      const className = document.getElementById('class-selector').value;
-      const periodName = document.getElementById('period-selector').value;
-      const today = new Date().toLocaleDateString('ar-SA');
+    const filtered = rows.map((row, idx) => {
+      const isPresent = row.querySelector('.sa-cb').checked;
+      const cells = Array.from(row.querySelectorAll('td')).slice(1);
+      const name = cells.map(c => c.innerText.trim()).find(t => t.length > 3) || `طالب ${idx + 1}`;
+      return { name, isPresent };
+    }).filter(item => {
+      if (mode === 'present') return item.isPresent;
+      if (mode === 'absent') return !item.isPresent;
+      return true;
+    });
 
-      const reportRows = currentStudents.map((st, idx) => ({
-        "م": idx + 1,
-        "اسم الطالب": st.name,
-        "الحالة": st.present ? "حاضر" : "غائب",
-        "الفصل": className,
-        "الحصة": periodName,
-        "التاريخ": today,
-        "إعداد وتصميم": "أداة التحضير الذكي - تصميم: عبد الرحمن الثقفي"
-      }));
+    const today = new Date().toLocaleDateString('ar-SA');
+    const printWin = window.open('', '_blank', 'width=800,height=600');
+    printWin.document.write(`
+      <html lang="ar" dir="rtl">
+      <head>
+        <title>${titles[mode]}</title>
+        <style>
+          body { font-family: Tahoma, sans-serif; padding: 25px; }
+          h2 { text-align: center; color: #0f766e; margin-bottom: 5px; }
+          .meta { text-align: center; font-size: 13px; color: #475569; margin-bottom: 18px; }
+          table { width: 100%; border-collapse: collapse; font-size: 14px; }
+          th, td { border: 1px solid #cbd5e1; padding: 9px; text-align: right; }
+          th { background: #0f766e; color: #fff; }
+          .footer { margin-top: 25px; text-align: center; font-size: 12px; color: #0f766e; font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        <h2>${titles[mode]}</h2>
+        <div class="meta">التاريخ: ${today} • العدد الإجمالي: (${filtered.length}) طالب</div>
+        <table>
+          <thead><tr><th style="width:50px;">م</th><th>اسم الطالب</th><th style="width:120px;">الحالة</th></tr></thead>
+          <tbody>
+            ${filtered.map((st, i) => `<tr><td>${i + 1}</td><td>${st.name}</td><td>${st.isPresent ? 'حاضر' : 'غائب'}</td></tr>`).join('')}
+          </tbody>
+        </table>
+        <div class="footer">أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي</div>
+        <script>window.onload = function() { window.print(); };<\/script>
+      </body>
+      </html>
+    `);
+    printWin.document.close();
+  }
 
-      const ws = XLSX.utils.json_to_sheet(reportRows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "كشف الحضور");
-      XLSX.writeFile(wb, `تحضير_${className}_${periodName}_${today.replace(/\//g, '-')}.xlsx`);
-    }
-
-    function copyAbsentNames() {
-      const absents = currentStudents.filter(s => !s.present).map(s => s.name);
-      const className = document.getElementById('class-selector').value;
-      const periodName = document.getElementById('period-selector').value;
-      const text = absents.length === 0
-        ? `✅ لا يوجد غياب في (${className} - ${periodName}) جميع الطلاب حاضرون.`
-        : `📋 الغائبون في (${className} - ${periodName}):\n- ` + absents.join('\n- ');
-      navigator.clipboard.writeText(text).then(() => alert('تم نسخ بيان الغياب للحافظة بنجاح!'));
-    }
-
-    function renderTimes() {
-      const box = document.getElementById('times-container');
-      box.innerHTML = periodTimes.map((p, idx) => `
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid #f1f5f9;">
-          <span style="font-size:13px; font-weight:bold;">${p.name}</span>
-          <input type="time" value="${p.time}" style="width:auto; margin:0; padding:4px 8px;" onchange="updateTime(${idx}, this.value)">
-        </div>
-      `).join('');
-    }
-
-    function updateTime(idx, val) {
-      periodTimes[idx].time = val;
-      localStorage.setItem('smart_times_v4', JSON.stringify(periodTimes));
-    }
-
-    function activateSound() {
-      soundEnabled = true;
-      playBeep();
-      const btn = document.getElementById('sound-btn');
-      btn.textContent = 'التنبيه مفعل ✅';
-      btn.style.background = '#15803d';
-    }
-
-    function playBeep() {
-      try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const osc = ctx.createOscillator();
-        osc.frequency.setValueAtTime(800, ctx.currentTime);
-        osc.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.3);
-      } catch (e) {}
-    }
-
-    setInterval(() => {
-      const now = new Date();
-      const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-      periodTimes.forEach(p => {
-        if (p.time === hhmm && !notified.has(p.name)) {
-          notified.add(p.name);
-          document.getElementById('alert-period-name').textContent = p.name;
-          document.getElementById('live-alert').style.display = 'block';
-          if (soundEnabled) playBeep();
-        }
-      });
-    }, 15000);
-
-    populateClassSelector();
-    renderTimes();
-  </script>
-</body>
-</html>
+  const observer = new MutationObserver(() => initFloatingSmartTool());
+  observer.observe(document.body, { childList: true, subtree: true });
+})();
