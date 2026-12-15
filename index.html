@@ -53,7 +53,8 @@
       transition: transform 0.1s;
     }
     .btn:active { transform: scale(0.98); }
-    .btn-primary { background: #0d9488; color: #fff; }
+    .btn-signin { background: #0d9488; color: #fff; font-size: 16px; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.2); }
+    .btn-schedule { background: #0f766e; color: #fff; }
     .btn-dark { background: #1e293b; color: #fff; }
     .btn-excel { background: #15803d; color: #fff; }
 
@@ -66,7 +67,7 @@
 
     .step-badge {
       display: inline-block; background: #ccfbf1; color: #0f766e;
-      padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; margin-bottom: 6px;
+      padding: 3px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; margin-bottom: 6px;
     }
     .period-row {
       display: flex; justify-content: space-between; align-items: center;
@@ -95,7 +96,7 @@
     <div class="logo">👨‍🎓👩‍🎓</div>
     <div>
       <h1 style="margin:0; font-size:19px;">أداة التحضير الذكي</h1>
-      <p style="margin:3px 0 0; font-size:12px; opacity:0.92;">تحضير بنظام الاستثناء • تنبيه الحصص • تصدير Excel</p>
+      <p style="margin:3px 0 0; font-size:12px; opacity:0.92;">ربط مباشر بمدرستي • تحضير بالاستثناء • تصدير Excel</p>
       <div class="designer-badge">تصميم: عبد الرحمن الثقفي</div>
     </div>
   </div>
@@ -105,39 +106,49 @@
     🔔 <strong>تنبيه دخول الحصة:</strong> حان الآن موعد <span id="alert-period-name" style="font-weight:bold;">الحصة</span>! افتح مدرستي للتحضير الفوري.
   </div>
 
-  <!-- القسم 1: التحضير السريع بنظام الاستثناء -->
+  <!-- القسم 1: تسجيل الدخول المبدئي والربط بالجدول -->
   <div class="card">
-    <span class="step-badge">الخطوة 1 • التفعيل داخل الحصة</span>
-    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">⚡ أداة التحضير الذكي (استبعاد الغائبين فقط)</div>
+    <span class="step-badge">الخطوة 1 • الربط وتسجيل الدخول</span>
+    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">🔐 الدخول الآمن لحساب المعلم في مدرستي</div>
     <p style="font-size:12px; color:#64748b; margin:0 0 10px; line-height:1.6;">
-      عند الضغط على الزر أدناه، يتم نسخ <strong>محرك التحضير الذكي</strong>؛ افتح صفحة رصد الغياب في مدرستي وشغّله ليظلل جميع الطلاب كـ <strong>حاضرين ✅</strong> وتزيل علامة الصح عن الغائبين فقط.
+      سجّل دخولك المبدئي في منصة مدرستي لربط جدولك الدراسي وقوائم الطلاب بحصصك مباشرة:
     </p>
-    <button class="btn btn-dark" onclick="copyMobileBookmarklet()">📋 نسخ كود التحضير الذكي للجوال</button>
-    <button class="btn btn-primary" onclick="openMadrasati()">🚀 فتح منصة مدرستي (الجدول الدراسي)</button>
+    <button class="btn btn-signin" onclick="signInMadrasati()">🔑 تسجيل الدخول إلى منصة مدرستي</button>
+    <button class="btn btn-schedule" onclick="openSchedule()">📅 الانتقال المباشر إلى الجدول الدراسي</button>
   </div>
 
-  <!-- القسم 2: التنبيهات التلقائية لأوقات الحصص -->
+  <!-- القسم 2: تفعيل محرك التحضير الذكي داخل الحصة -->
+  <div class="card">
+    <span class="step-badge">الخطوة 2 • التحضير بنظام الاستثناء</span>
+    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">⚡ تحضير جميع الطلاب واستبعاد الغائبين فقط</div>
+    <p style="font-size:12px; color:#64748b; margin:0 0 10px; line-height:1.6;">
+      انسخ محرك التحضير الذكي وشغّله داخل صفحة الحصة؛ سيعتبر جميع الطلاب <strong>حاضرين ✅</strong> وتزيل علامة الصح من أمام الغائب فقط:
+    </p>
+    <button class="btn btn-dark" onclick="copyMobileBookmarklet()">📋 نسخ محرك التحضير الذكي للحصة</button>
+  </div>
+
+  <!-- القسم 3: التنبيهات التلقائية لأوقات الحصص -->
   <div class="card">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
       <span style="font-weight:bold; font-size:15px;">⏰ منبه دخول الحصص التلقائي</span>
-      <button onclick="activateAlerts()" id="sound-btn" style="background:#0d9488; color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold;">
+      <button onclick="activateAlerts()" id="sound-btn" style="background:#0d9488; color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; cursor:pointer;">
         تفعيل الصوت 🔔
       </button>
     </div>
     <div id="periods-container"></div>
   </div>
 
-  <!-- القسم 3: اعتماد وتصدير كشف Excel -->
+  <!-- القسم 4: اعتماد وتصدير كشف Excel -->
   <div class="card">
-    <span class="step-badge">الخطوة 2 • التوثيق</span>
+    <span class="step-badge">الخطوة 3 • التوثيق</span>
     <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">📊 تصدير تقرير الحضور والغياب (Excel)</div>
     <p style="font-size:12px; color:#64748b; margin:0 0 8px;">
-      بعد اعتماد التحضير في مدرستي، حمّل سجل الحصة فوراً كملف Excel مرتب وجاهز للطباعة:
+      بعد اعتماد التحضير في مدرستي، حمّل كشف الحصة فوراً بصيغة Excel:
     </p>
     <button class="btn btn-excel" onclick="downloadExcelReport()">📥 تحميل كشف الحضور والغياب (.xlsx)</button>
   </div>
 
-  <!-- تذييل التوقيع الثابت في أسفل الواجهة -->
+  <!-- تذييل التوقيع الثابت -->
   <div class="footer-signature">
     ✨ أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي ✨
   </div>
@@ -207,19 +218,25 @@
       });
     }, 15000);
 
-    function openMadrasati() {
+    // رابط تسجيل الدخول الرسمي في منصة مدرستي
+    function signInMadrasati() {
+      window.open('https://schools.madrasati.sa/Auth/SignIn', '_blank');
+    }
+
+    // رابط الجدول الدراسي بعد إتمام الدخول
+    function openSchedule() {
       window.open('https://schools.madrasati.sa/SchoolSchedule', '_blank');
     }
 
-    // كود الحقن الذكي داخل صفحة مدرستي مع توقيع عبد الرحمن الثقفي في الشريط العائم
+    // كود الحقن الذكي داخل صفحة الحصة في مدرستي
     function copyMobileBookmarklet() {
-      const script = `javascript:(function(){if(document.getElementById('sa-mob-bar'))return;const rows=Array.from(document.querySelectorAll('table tbody tr')).filter(tr=>tr.querySelector('select,input[type="radio"]'));if(!rows.length){alert('افتح صفحة رصد الغياب في الحصة أولاً');return;}const bar=document.createElement('div');bar.id='sa-mob-bar';bar.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;background:#0f766e;color:#fff;padding:12px 14px;border-radius:14px;z-index:999999;display:flex;justify-content:space-between;align-items:center;font-family:Tahoma;box-shadow:0 4px 15px rgba(0,0,0,0.3);direction:rtl;';bar.innerHTML='<div><b>👨‍🎓👩‍🎓 التحضير الذكي</b><div style="font-size:11px;">أزل الصح عن الغائب فقط • تصميم: عبد الرحمن الثقفي</div></div><button id="sa-save-btn" style="background:#fff;color:#0f766e;border:none;padding:8px 14px;border-radius:8px;font-weight:bold;cursor:pointer;">اعتماد الكشف ✅</button>';document.body.appendChild(bar);function setRow(tr,present){tr.style.backgroundColor=present?'#ecfdf5':'#fef2f2';const kw=present?'حاضر':'غائب';const sel=tr.querySelector('select');if(sel){for(let o of sel.options){if(o.text.includes(kw)){sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));break;}}}tr.querySelectorAll('input[type="radio"]').forEach(r=>{const l=document.querySelector('label[for="'+r.id+'"]')||r.parentElement;if(l&&l.textContent.includes(kw))r.click();});}rows.forEach(tr=>{const td=document.createElement('td');td.style.textAlign='center';td.innerHTML='<input type="checkbox" class="sa-cb" checked style="width:22px;height:22px;accent-color:#0d9488;">';tr.prepend(td);setRow(tr,true);td.querySelector('input').addEventListener('change',e=>setRow(tr,e.target.checked));});document.getElementById('sa-save-btn').onclick=function(){const rep=rows.map((tr,i)=>{const name=Array.from(tr.querySelectorAll('td')).slice(1).map(c=>c.innerText.trim()).find(t=>t.length>3)||('طالب '+(i+1));const ok=tr.querySelector('.sa-cb').checked;return{"م":i+1,"اسم الطالب":name,"الحالة":ok?"حاضر":"غائب","التاريخ":new Date().toLocaleDateString('ar-SA'),"الأداة":"أداة التحضير الذكي - تصميم عبد الرحمن الثقفي"};});navigator.clipboard.writeText(JSON.stringify(rep));alert('تم تجهيز الكشف بنجاح! (تصميم: عبد الرحمن الثقفي)');};})();`;
+      const script = `javascript:(function(){if(document.getElementById('sa-mob-bar'))return;const rows=Array.from(document.querySelectorAll('table tbody tr')).filter(tr=>tr.querySelector('select,input[type="radio"]'));if(!rows.length){alert('يرجى فتح صفحة رصد الغياب داخل الحصة أولاً');return;}const bar=document.createElement('div');bar.id='sa-mob-bar';bar.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;background:#0f766e;color:#fff;padding:12px 14px;border-radius:14px;z-index:999999;display:flex;justify-content:space-between;align-items:center;font-family:Tahoma;box-shadow:0 4px 15px rgba(0,0,0,0.3);direction:rtl;';bar.innerHTML='<div><b>👨‍🎓👩‍🎓 أداة التحضير الذكي</b><div style="font-size:11px;">أزل علامة الصح عن الغائب فقط • تصميم: عبد الرحمن الثقفي</div></div><button id="sa-save-btn" style="background:#fff;color:#0f766e;border:none;padding:8px 14px;border-radius:8px;font-weight:bold;cursor:pointer;">اعتماد الكشف ✅</button>';document.body.appendChild(bar);function setRow(tr,present){tr.style.backgroundColor=present?'#ecfdf5':'#fef2f2';const kw=present?'حاضر':'غائب';const sel=tr.querySelector('select');if(sel){for(let o of sel.options){if(o.text.includes(kw)){sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));break;}}}tr.querySelectorAll('input[type="radio"]').forEach(r=>{const l=document.querySelector('label[for="'+r.id+'"]')||r.parentElement;if(l&&l.textContent.includes(kw))r.click();});}rows.forEach(tr=>{const td=document.createElement('td');td.style.textAlign='center';td.innerHTML='<input type="checkbox" class="sa-cb" checked style="width:22px;height:22px;accent-color:#0d9488;">';tr.prepend(td);setRow(tr,true);td.querySelector('input').addEventListener('change',e=>setRow(tr,e.target.checked));});document.getElementById('sa-save-btn').onclick=function(){const rep=rows.map((tr,i)=>{const name=Array.from(tr.querySelectorAll('td')).slice(1).map(c=>c.innerText.trim()).find(t=>t.length>3)||('طالب '+(i+1));const ok=tr.querySelector('.sa-cb').checked;return{"م":i+1,"اسم الطالب":name,"الحالة":ok?"حاضر":"غائب","التاريخ":new Date().toLocaleDateString('ar-SA'),"الأداة":"أداة التحضير الذكي - تصميم عبد الرحمن الثقفي"};});navigator.clipboard.writeText(JSON.stringify(rep));alert('تم تجهيز الكشف بنجاح! اضغط حفظ في مدرستي ثم حمل ملف Excel من الأداة. (تصميم: عبد الرحمن الثقفي)');};})();`;
       navigator.clipboard.writeText(script).then(() => {
-        alert('✅ تم نسخ أداة التحضير الذكي (تصميم: عبد الرحمن الثقفي)!\n\nاحفظ الكود في مفضلة المتصفح، وعند دخولك لحصة في مدرستي اضغط عليه لتظليل جميع الطلاب كحاضرين فوراً.');
+        alert('✅ تم نسخ محرك التحضير الذكي (تصميم: عبد الرحمن الثقفي)!\n\nاحفظه في مفضلة المتصفح، وعند دخولك لحصة في مدرستي اضغط عليه ليتم تظليل جميع الطلاب كحاضرين فوراً.');
       });
     }
 
-    // تصدير ملف Excel متضمناً توقيع المصمم
+    // تصدير ملف Excel
     async function downloadExcelReport() {
       let rows = [];
       try {
