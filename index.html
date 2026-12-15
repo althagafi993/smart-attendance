@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="التحضير الذكي">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0d9488">
+  <title>أداة التحضير الذكي 👨‍🎓👩‍🎓 - تصميم عبد الرحمن الثقفي</title>
+
+  <!-- أيقونة إيموجي الطلاب للشاشة الرئيسية -->
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d9488'/><text y='.88em' x='6' font-size='68'>👨‍🎓</text></svg>">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230d9488'/><text y='.88em' x='6' font-size='68'>👨‍🎓</text></svg>">
+
+  <!-- مكتبة تصدير تقارير Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 14px; padding-bottom: 50px; }
+    
+    .header {
+      background: linear-gradient(135deg, #0d9488, #0f766e);
+      color: #fff; padding: 18px; border-radius: 18px;
+      display: flex; align-items: center; gap: 14px;
+      box-shadow: 0 6px 16px rgba(13, 148, 136, 0.25);
+    }
+    .logo {
+      font-size: 36px; background: rgba(255,255,255,0.18);
+      width: 64px; height: 64px; border-radius: 16px;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .designer-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 3px 10px;
+      border-radius: 20px;
+      margin-top: 6px;
+    }
+    .card {
+      background: #fff; border-radius: 16px; padding: 16px; margin-top: 14px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    }
+    .btn {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      font-size: 15px; font-weight: bold; cursor: pointer; margin-top: 10px;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: transform 0.1s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: #0d9488; color: #fff; }
+    .btn-dark { background: #1e293b; color: #fff; }
+    .btn-excel { background: #15803d; color: #fff; }
+
+    .alert-banner {
+      background: #fef3c7; border: 1px solid #f59e0b; border-right: 5px solid #d97706;
+      padding: 12px; border-radius: 12px; margin-top: 12px; font-size: 13px;
+      display: none; animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.85; } }
+
+    .step-badge {
+      display: inline-block; background: #ccfbf1; color: #0f766e;
+      padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: bold; margin-bottom: 6px;
+    }
+    .period-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 8px; border-bottom: 1px solid #f1f5f9; font-size: 14px;
+    }
+    .period-row:last-child { border-bottom: none; }
+    input[type="time"] {
+      border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 8px; font-weight: bold; color: #0f766e;
+    }
+    .footer-signature {
+      text-align: center;
+      margin-top: 22px;
+      padding: 12px;
+      font-size: 13px;
+      font-weight: bold;
+      color: #0f766e;
+      background: #e2e8f0;
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- رأس الأداة -->
+  <div class="header">
+    <div class="logo">👨‍🎓👩‍🎓</div>
+    <div>
+      <h1 style="margin:0; font-size:19px;">أداة التحضير الذكي</h1>
+      <p style="margin:3px 0 0; font-size:12px; opacity:0.92;">تحضير بنظام الاستثناء • تنبيه الحصص • تصدير Excel</p>
+      <div class="designer-badge">تصميم: عبد الرحمن الثقفي</div>
+    </div>
+  </div>
+
+  <!-- تنبيه تلقائي عند دخول وقت الحصة -->
+  <div class="alert-banner" id="live-alert">
+    🔔 <strong>تنبيه دخول الحصة:</strong> حان الآن موعد <span id="alert-period-name" style="font-weight:bold;">الحصة</span>! افتح مدرستي للتحضير الفوري.
+  </div>
+
+  <!-- القسم 1: التحضير السريع بنظام الاستثناء -->
+  <div class="card">
+    <span class="step-badge">الخطوة 1 • التفعيل داخل الحصة</span>
+    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">⚡ أداة التحضير الذكي (استبعاد الغائبين فقط)</div>
+    <p style="font-size:12px; color:#64748b; margin:0 0 10px; line-height:1.6;">
+      عند الضغط على الزر أدناه، يتم نسخ <strong>محرك التحضير الذكي</strong>؛ افتح صفحة رصد الغياب في مدرستي وشغّله ليظلل جميع الطلاب كـ <strong>حاضرين ✅</strong> وتزيل علامة الصح عن الغائبين فقط.
+    </p>
+    <button class="btn btn-dark" onclick="copyMobileBookmarklet()">📋 نسخ كود التحضير الذكي للجوال</button>
+    <button class="btn btn-primary" onclick="openMadrasati()">🚀 فتح منصة مدرستي (الجدول الدراسي)</button>
+  </div>
+
+  <!-- القسم 2: التنبيهات التلقائية لأوقات الحصص -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <span style="font-weight:bold; font-size:15px;">⏰ منبه دخول الحصص التلقائي</span>
+      <button onclick="activateAlerts()" id="sound-btn" style="background:#0d9488; color:#fff; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold;">
+        تفعيل الصوت 🔔
+      </button>
+    </div>
+    <div id="periods-container"></div>
+  </div>
+
+  <!-- القسم 3: اعتماد وتصدير كشف Excel -->
+  <div class="card">
+    <span class="step-badge">الخطوة 2 • التوثيق</span>
+    <div style="font-weight:bold; font-size:15px; margin-bottom:6px;">📊 تصدير تقرير الحضور والغياب (Excel)</div>
+    <p style="font-size:12px; color:#64748b; margin:0 0 8px;">
+      بعد اعتماد التحضير في مدرستي، حمّل سجل الحصة فوراً كملف Excel مرتب وجاهز للطباعة:
+    </p>
+    <button class="btn btn-excel" onclick="downloadExcelReport()">📥 تحميل كشف الحضور والغياب (.xlsx)</button>
+  </div>
+
+  <!-- تذييل التوقيع الثابت في أسفل الواجهة -->
+  <div class="footer-signature">
+    ✨ أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي ✨
+  </div>
+
+  <script>
+    let periods = JSON.parse(localStorage.getItem('smart_periods')) || [
+      { id: 1, name: 'الحصة الأولى', time: '07:00' },
+      { id: 2, name: 'الحصة الثانية', time: '07:50' },
+      { id: 3, name: 'الحصة الثالثة', time: '08:40' },
+      { id: 4, name: 'الحصة الرابعة', time: '09:50' },
+      { id: 5, name: 'الحصة الخامسة', time: '10:40' },
+      { id: 6, name: 'الحصة السادسة', time: '11:30' }
+    ];
+
+    let soundActive = false;
+    let triggeredToday = new Set();
+
+    function renderPeriods() {
+      const container = document.getElementById('periods-container');
+      container.innerHTML = periods.map((p, idx) => `
+        <div class="period-row">
+          <span><strong>${p.name}</strong></span>
+          <input type="time" value="${p.time}" onchange="updatePeriodTime(${idx}, this.value)">
+        </div>
+      `).join('');
+    }
+
+    function updatePeriodTime(index, newTime) {
+      periods[index].time = newTime;
+      localStorage.setItem('smart_periods', JSON.stringify(periods));
+    }
+
+    function activateAlerts() {
+      soundActive = true;
+      playTone();
+      const btn = document.getElementById('sound-btn');
+      btn.textContent = 'التنبيه مفعل ✅';
+      btn.style.background = '#15803d';
+      if ("Notification" in window) Notification.requestPermission();
+    }
+
+    function playTone() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    setInterval(() => {
+      const now = new Date();
+      const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      periods.forEach(p => {
+        if (p.time === hhmm && !triggeredToday.has(p.id)) {
+          triggeredToday.add(p.id);
+          document.getElementById('alert-period-name').textContent = p.name;
+          document.getElementById('live-alert').style.display = 'block';
+          if (soundActive) playTone();
+          if ("Notification" in window && Notification.permission === "granted") {
+            new Notification("أداة التحضير الذكي - تصميم عبد الرحمن الثقفي", { body: `حان الآن موعد ${p.name}!` });
+          }
+        }
+      });
+    }, 15000);
+
+    function openMadrasati() {
+      window.open('https://schools.madrasati.sa/SchoolSchedule', '_blank');
+    }
+
+    // كود الحقن الذكي داخل صفحة مدرستي مع توقيع عبد الرحمن الثقفي في الشريط العائم
+    function copyMobileBookmarklet() {
+      const script = `javascript:(function(){if(document.getElementById('sa-mob-bar'))return;const rows=Array.from(document.querySelectorAll('table tbody tr')).filter(tr=>tr.querySelector('select,input[type="radio"]'));if(!rows.length){alert('افتح صفحة رصد الغياب في الحصة أولاً');return;}const bar=document.createElement('div');bar.id='sa-mob-bar';bar.style.cssText='position:fixed;bottom:12px;left:12px;right:12px;background:#0f766e;color:#fff;padding:12px 14px;border-radius:14px;z-index:999999;display:flex;justify-content:space-between;align-items:center;font-family:Tahoma;box-shadow:0 4px 15px rgba(0,0,0,0.3);direction:rtl;';bar.innerHTML='<div><b>👨‍🎓👩‍🎓 التحضير الذكي</b><div style="font-size:11px;">أزل الصح عن الغائب فقط • تصميم: عبد الرحمن الثقفي</div></div><button id="sa-save-btn" style="background:#fff;color:#0f766e;border:none;padding:8px 14px;border-radius:8px;font-weight:bold;cursor:pointer;">اعتماد الكشف ✅</button>';document.body.appendChild(bar);function setRow(tr,present){tr.style.backgroundColor=present?'#ecfdf5':'#fef2f2';const kw=present?'حاضر':'غائب';const sel=tr.querySelector('select');if(sel){for(let o of sel.options){if(o.text.includes(kw)){sel.value=o.value;sel.dispatchEvent(new Event('change',{bubbles:true}));break;}}}tr.querySelectorAll('input[type="radio"]').forEach(r=>{const l=document.querySelector('label[for="'+r.id+'"]')||r.parentElement;if(l&&l.textContent.includes(kw))r.click();});}rows.forEach(tr=>{const td=document.createElement('td');td.style.textAlign='center';td.innerHTML='<input type="checkbox" class="sa-cb" checked style="width:22px;height:22px;accent-color:#0d9488;">';tr.prepend(td);setRow(tr,true);td.querySelector('input').addEventListener('change',e=>setRow(tr,e.target.checked));});document.getElementById('sa-save-btn').onclick=function(){const rep=rows.map((tr,i)=>{const name=Array.from(tr.querySelectorAll('td')).slice(1).map(c=>c.innerText.trim()).find(t=>t.length>3)||('طالب '+(i+1));const ok=tr.querySelector('.sa-cb').checked;return{"م":i+1,"اسم الطالب":name,"الحالة":ok?"حاضر":"غائب","التاريخ":new Date().toLocaleDateString('ar-SA'),"الأداة":"أداة التحضير الذكي - تصميم عبد الرحمن الثقفي"};});navigator.clipboard.writeText(JSON.stringify(rep));alert('تم تجهيز الكشف بنجاح! (تصميم: عبد الرحمن الثقفي)');};})();`;
+      navigator.clipboard.writeText(script).then(() => {
+        alert('✅ تم نسخ أداة التحضير الذكي (تصميم: عبد الرحمن الثقفي)!\n\nاحفظ الكود في مفضلة المتصفح، وعند دخولك لحصة في مدرستي اضغط عليه لتظليل جميع الطلاب كحاضرين فوراً.');
+      });
+    }
+
+    // تصدير ملف Excel متضمناً توقيع المصمم
+    async function downloadExcelReport() {
+      let rows = [];
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip.startsWith('[')) rows = JSON.parse(clip);
+      } catch (e) {}
+
+      const today = new Date().toLocaleDateString('ar-SA');
+      if (rows.length === 0) {
+        rows = [{
+          "م": 1,
+          "اسم الطالب": "نموذج كشف الحصة (يُعبأ تلقائياً بعد اعتماد الحصة)",
+          "الحالة": "حاضر",
+          "التاريخ": today,
+          "الأداة": "أداة التحضير الذكي - تصميم عبد الرحمن الثقفي"
+        }];
+      }
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "كشف الحضور");
+      const dateStr = today.replace(/\//g, '-');
+      XLSX.writeFile(wb, `تقرير_التحضير_الذكي_${dateStr}.xlsx`);
+    }
+
+    renderPeriods();
+  </script>
+</body>
+</html>
