@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      12.0
-// @description  فتح الجدول الدراسي والذهاب للحصة، اختيار المرحلة (ابتدائي، متوسط، ثانوي) والمادة ورمز الفصل، واستيراد طلاب الحصة وتحضيرهم آلياً. تصميم: عبد الرحمن الثقفي.
+// @version      13.0
+// @description  التقاط تلقائي للمادة والصف والشعبة لحظة النقر على الحصة في الجدول الدراسي، فتح رصد الغياب آلياً، تحضير الطلاب بالاستثناء وحفظ الغياب بضغطة زر. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://schools.madrasati.sa/*
 // @grant        none
@@ -11,26 +11,28 @@
 (function () {
   'use strict';
 
-  if (window.smartAttendanceV12) return;
-  window.smartAttendanceV12 = true;
+  if (window.smartAttendanceV13) return;
+  window.smartAttendanceV13 = true;
 
-  const STORAGE_KEY = 'madrasati_smart_db_v12';
+  const STORAGE_KEY = 'madrasati_smart_db_v13';
+  const ACTIVE_SLOT_KEY = 'madrasati_active_clicked_slot';
   let smartDB = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"classes":{},"lastSync":""}');
   let livePageRows = [];
   let activeStudentsList = [];
+  let autoClickedAttendanceTab = false;
 
-  // جميع مواد المراحل الدراسية الثلاث (ابتدائي، متوسط، ثانوي)
   const ALL_SAUDI_SUBJECTS = [
+    "الرياضيات", "الرياضيات 1", "الرياضيات 2", "الرياضيات 3",
     "لغتي", "لغتي الخالدة", "الكفايات اللغوية", "الدراسات الأدبية", "الدراسات البلاغية والنقدية",
     "القرآن الكريم وتفسيره", "الدراسات الإسلامية", "التوحيد", "الفقه", "الحديث",
-    "الرياضيات", "العلوم", "الفيزياء", "الكيمياء", "الأحياء", "علم البيئة", "علوم الأرض والفضاء",
+    "العلوم", "الفيزياء", "الكيمياء", "الأحياء", "علم البيئة", "علوم الأرض والفضاء",
     "الدراسات الاجتماعية", "التاريخ", "الجغرافيا", "التربية الوطنية",
     "اللغة الإنجليزية", "المهارات الرقمية", "تقنية رقمية", "علم البيانات", "الذكاء الاصطناعي",
     "التربية الفنية", "التربية البدنية والدفاع عن النفس", "المهارات الحياتية والأسرية",
     "التفكير الناقد", "المعرفة المالية", "إدارة الأعمال", "المبادئ القانونية", "اللياقة والثقافة الصحية"
   ];
 
-  // 1. منبه بداية الحصص الصباحية
+  // 1. منبه بداية الحصص
   const classSchedule = [
     { name: "الحصة الأولى", hour: 7, minute: 0 },
     { name: "الحصة الثانية", hour: 7, minute: 50 },
@@ -71,13 +73,58 @@
     setTimeout(() => el.remove(), 12000);
   }
 
-  // 2. بناء النافذة العائمة
+  // 2. مستمع ذكي يلتقط بيانات المادة والصف والشعبة لحظة ضغط المعلم على مربع الحصة في الجدول الدراسي
+  document.addEventListener('click', function (e) {
+    const clickedEl = e.target;
+    if (!clickedEl || clickedEl.closest('#sa-v13-box')) return;
+
+    // البحث عن بطاقة/مربع الحصة في صفحة الجدول الدراسي
+    const card = clickedEl.closest('td, .fc-event, [class*="schedule"], [class*="lesson"], a');
+    if (!card) return;
+
+    const cardText = (card.innerText || '').trim().replace(/\s+/g, ' ');
+    // التحقق من أن العنصر المضغوط هو مربع حصة يحتوي على صف دراسي (مثل: الثالث ثانوي 1 أو ثالث ثانوي2)
+    const gradeSectionMatch = cardText.match(/((?:ال)?(?:أول|ثاني|ثالث)\s*(?:ابتدائي|متوسط|ثانوي))\s*[-/\\]?\s*([0-9أ-يA-Za-z]+)/);
+
+    if (gradeSectionMatch) {
+      const fullGrade = gradeSectionMatch[1].trim();
+      const sectionCode = gradeSectionMatch[2].trim();
+      const stage = fullGrade.includes('ابتدائي') ? 'ابتدائي' : fullGrade.includes('متوسط') ? 'متوسط' : 'ثانوي';
+
+      // استخراج اسم المادة من نفس مربع الحصة (بتنظيف عبارة لم يتم رصد الحضور واسم الصف)
+      let subjectName = cardText
+        .replace(/لم يتم رصد الحضور/g, '')
+        .replace(/تم رصد الحضور/g, '')
+        .replace(gradeSectionMatch[0], '')
+        .replace(/[!•✓✔]/g, '')
+        .trim();
+
+      if (!subjectName || subjectName.length < 2) {
+        subjectName = ALL_SAUDI_SUBJECTS.find(s => cardText.includes(s)) || 'الرياضيات';
+      }
+
+      const slotPayload = {
+        stage,
+        subject: subjectName,
+        grade: fullGrade,
+        sectionCode,
+        fullLabel: `${subjectName} - ${fullGrade} (${sectionCode})`,
+        timestamp: Date.now()
+      };
+
+      sessionStorage.setItem(ACTIVE_SLOT_KEY, JSON.stringify(slotPayload));
+    }
+  }, true);
+
+  // 3. بناء النافذة العائمة
   function buildFloatingUI() {
-    if (document.getElementById('sa-v12-box')) return;
+    if (document.getElementById('sa-v13-box')) return;
     if (location.pathname.toLowerCase().includes('login') || location.pathname.toLowerCase().includes('signin')) return;
 
+    const savedSlot = JSON.parse(sessionStorage.getItem(ACTIVE_SLOT_KEY) || 'null');
+
     const box = document.createElement('div');
-    box.id = 'sa-v12-box';
+    box.id = 'sa-v13-box';
     box.style.cssText = `
       position: fixed; bottom: 72px; left: 12px; z-index: 999999;
       background: #ffffff; border: 2px solid #0d9488; border-radius: 16px;
@@ -87,7 +134,7 @@
     `;
 
     box.innerHTML = `
-      <div id="sa-v12-head" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;">
+      <div id="sa-v13-head" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;">
         <div style="display:flex;align-items:center;gap:9px;">
           <svg width="28" height="28" viewBox="0 0 100 100" fill="#e2e8f0">
             <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
@@ -99,24 +146,24 @@
             <div style="font-size:10px;opacity:0.9;">تصميم: عبد الرحمن الثقفي</div>
           </div>
         </div>
-        <span id="sa-v12-toggle" style="font-weight:bold;font-size:18px;padding:0 6px;">—</span>
+        <span id="sa-v13-toggle" style="font-weight:bold;font-size:18px;padding:0 6px;">—</span>
       </div>
 
-      <div id="sa-v12-body" style="padding:11px;overflow-y:auto;flex:1;font-size:12px;">
-        <!-- زر التوجيه المباشر للجدول الدراسي والحصة -->
+      <div id="sa-v13-body" style="padding:11px;overflow-y:auto;flex:1;font-size:12px;">
+        <!-- زر الذهاب للجدول الدراسي -->
         <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:11px 10px;border-radius:10px;font-weight:bold;font-size:13px;cursor:pointer;margin-bottom:8px;box-shadow:0 4px 10px rgba(15,118,110,0.25);">
           📅 فتح الجدول الدراسي والذهاب للحصة
         </button>
 
-        <!-- شريط الحالة والتقاط طلاب الحصة تلقائياً -->
+        <!-- شريط الحالة الآلي -->
         <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:9px;padding:7px 9px;margin-bottom:8px;text-align:center;">
           <div id="sa-sync-msg" style="color:#065f46;font-size:11px;font-weight:bold;">
-            افتح الجدول الدراسي واختر الحصة ليتم استيراد الطلاب وتحضيرهم آلياً
+            ${savedSlot ? `📌 الحصة المختارة: ${savedSlot.fullLabel}` : 'اضغط على أي حصة في الجدول وسيتم جلب طلابها وتحضيرهم تلقائياً'}
           </div>
         </div>
 
-        <!-- اختيار المرحلة والمادة ورمز الفصل -->
-        <div style="display:grid;grid-template-columns:0.9fr 1.3fr 0.8fr;gap:5px;margin-bottom:7px;">
+        <!-- المرحلة والمادة ورمز الفصل -->
+        <div style="display:grid;grid-template-columns:0.85fr 1.35fr 0.8fr;gap:5px;margin-bottom:7px;">
           <div>
             <label style="color:#475569;font-size:10px;font-weight:bold;">المرحلة:</label>
             <select id="sa-stage-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;margin-top:2px;">
@@ -127,17 +174,18 @@
           </div>
           <div>
             <label style="color:#475569;font-size:10px;font-weight:bold;">المادة التدريسية:</label>
-            <select id="sa-subj-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;margin-top:2px;">
-              ${ALL_SAUDI_SUBJECTS.map(s => `<option value="${s}">${s}</option>`).join('')}
-            </select>
+            <input id="sa-subj-input" list="sa-subjects-datalist" value="${savedSlot ? savedSlot.subject : 'الرياضيات 3'}" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;margin-top:2px;font-weight:bold;color:#1e293b;">
+            <datalist id="sa-subjects-datalist">
+              ${ALL_SAUDI_SUBJECTS.map(s => `<option value="${s}">`).join('')}
+            </datalist>
           </div>
           <div>
             <label style="color:#0f766e;font-size:10px;font-weight:bold;">رمز الفصل:</label>
-            <input id="sa-section-code" type="text" placeholder="1 أو أ" value="1" style="width:100%;padding:5px;border:1.5px solid #0d9488;border-radius:6px;font-size:11px;font-weight:bold;text-align:center;margin-top:2px;background:#f0fdfa;color:#0f766e;">
+            <input id="sa-section-code" type="text" placeholder="1 أو أ" value="${savedSlot ? savedSlot.sectionCode : '1'}" style="width:100%;padding:5px;border:1.5px solid #0d9488;border-radius:6px;font-size:11px;font-weight:bold;text-align:center;margin-top:2px;background:#f0fdfa;color:#0f766e;">
           </div>
         </div>
 
-        <!-- قائمة الحصص والفصول المحفوظة -->
+        <!-- الحصص والفصول المحفوظة -->
         <div style="margin-bottom:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <label style="color:#64748b;font-size:10px;font-weight:bold;">الحصص والفصول المحفوظة:</label>
@@ -151,16 +199,14 @@
           الحضور: 0 طالب  |  الغياب: 0 طالب
         </div>
 
-        <!-- قائمة طلاب الحصة (الجميع حاضر افتراضياً) -->
+        <!-- قائمة طلاب الحصة -->
         <div id="sa-students-area" style="max-height:195px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:9px;padding:6px;margin-bottom:9px;background:#fff;">
           <div style="text-align:center;color:#64748b;padding:12px;line-height:1.6;">
-            1. اضغط <b>فتح الجدول الدراسي والذهاب للحصة</b>.<br>
-            2. اختر الحصة ثم <b>رصد الغياب</b>.<br>
-            3. سيظهر جميع الطلاب هنا (<b>حاضرين افتراضياً ✅</b>) مرتبطين بالمادة والحصة؛ أزل الصح عن الغائب فقط ثم اضغط حفظ.
+            اضغط على مربع الحصة في الجدول الدراسي؛ وستفتح الأداة قائمة الطلاب تلقائياً (<b>الجميع حاضر ✅</b>) لتستبعد الغائب فقط ثم تضغط حفظ.
           </div>
         </div>
 
-        <!-- زر الحفظ المتزامن مع منصة مدرستي -->
+        <!-- زر الحفظ المتزامن -->
         <button id="sa-commit-madrasati" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:11px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;margin-bottom:7px;box-shadow:0 3px 8px rgba(13,148,136,0.25);">
           💾 حفظ الغياب في منصة مدرستي الآن
         </button>
@@ -178,9 +224,13 @@
 
     document.body.appendChild(box);
 
-    document.getElementById('sa-v12-head').onclick = () => {
-      const b = document.getElementById('sa-v12-body');
-      const t = document.getElementById('sa-v12-toggle');
+    if (savedSlot && document.getElementById('sa-stage-sel')) {
+      document.getElementById('sa-stage-sel').value = savedSlot.stage;
+    }
+
+    document.getElementById('sa-v13-head').onclick = () => {
+      const b = document.getElementById('sa-v13-body');
+      const t = document.getElementById('sa-v13-toggle');
       const hide = b.style.display !== 'none';
       b.style.display = hide ? 'none' : 'block';
       t.textContent = hide ? '+' : '—';
@@ -195,15 +245,14 @@
     document.getElementById('sa-pr-abs').onclick = () => printSheet('absent');
 
     refreshClassDropdown();
-    autoImportLessonStudents();
+    autoProgressWorkflow();
   }
 
-  // 3. الانتقال المباشر إلى صفحة الجدول الدراسي لاختيار الحصة
   function navigateToSchedule() {
     const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a =>
       (a.innerText || '').includes('الجدول الدراسي') ||
-      (a.getAttribute('href') || '').toLowerCase().includes('schoolschedule') ||
-      (a.getAttribute('href') || '').toLowerCase().includes('teacherschedule')
+      (a.getAttribute('href') || '').toLowerCase().includes('teacherschedule') ||
+      (a.getAttribute('href') || '').toLowerCase().includes('schoolschedule')
     );
 
     if (scheduleLink && scheduleLink.href && !scheduleLink.href.endsWith('#')) {
@@ -211,12 +260,29 @@
     } else if (scheduleLink) {
       scheduleLink.click();
     } else {
-      window.location.href = 'https://schools.madrasati.sa/SchoolSchedule';
+      window.location.href = 'https://schools.madrasati.sa/SchoolSchedule/Schedule/TeacherSchedule';
     }
   }
 
-  // 4. استيراد طلاب الحصة تلقائياً وربطهم بالمرحلة والمادة ورمز الفصل واسم الحصة
-  function autoImportLessonStudents() {
+  // 4. التقدم التلقائي: فتح تبويب "رصد الغياب" داخل الحصة ثم سحب الطلاب وتحضيرهم آلياً
+  function autoProgressWorkflow() {
+    const isSchedulePage = location.href.toLowerCase().includes('schedule');
+
+    // أ) إذا انتقلنا لصفحة الحصة ولم يُفتح جدول الطلاب بعد، نضغط تلقائياً على زر/تبويب "رصد الغياب"
+    if (!isSchedulePage && !autoClickedAttendanceTab) {
+      const attendanceTab = Array.from(document.querySelectorAll('a, button, li, span')).find(el => {
+        if (el.closest('#sa-v13-box')) return false;
+        const txt = (el.innerText || '').trim();
+        return (txt === 'رصد الغياب' || txt === 'الحضور والغياب' || txt === 'رصد الحضور والغياب') && el.offsetParent !== null;
+      });
+
+      if (attendanceTab) {
+        autoClickedAttendanceTab = true;
+        attendanceTab.click();
+      }
+    }
+
+    // ب) استخراج جدول طلاب الحصة بمجرد ظهوره
     const allTables = Array.from(document.querySelectorAll('table'));
     let bestStudentList = [];
     let matchedRows = [];
@@ -251,38 +317,29 @@
       if (livePageRows.length === matchedRows.length && livePageRows[0] === matchedRows[0]) return;
 
       const uniqueStudents = [...new Set(bestStudentList)];
-      const pageText = document.body.innerText;
+      const savedSlot = JSON.parse(sessionStorage.getItem(ACTIVE_SLOT_KEY) || 'null');
 
-      // استخراج المرحلة والمادة واسم الحصة ورمز الفصل
-      const stageVal = document.getElementById('sa-stage-sel')?.value ||
-        (pageText.includes('الابتدائية') ? 'ابتدائي' : pageText.includes('المتوسطة') ? 'متوسط' : 'ثانوي');
+      const stageVal = savedSlot?.stage || document.getElementById('sa-stage-sel')?.value || 'ثانوي';
+      const subjVal = savedSlot?.subject || document.getElementById('sa-subj-input')?.value || 'الرياضيات 3';
+      const codeVal = savedSlot?.sectionCode || document.getElementById('sa-section-code')?.value || '1';
+      const gradeVal = savedSlot?.grade || '';
+
       if (document.getElementById('sa-stage-sel')) document.getElementById('sa-stage-sel').value = stageVal;
+      if (document.getElementById('sa-subj-input')) document.getElementById('sa-subj-input').value = subjVal;
+      if (document.getElementById('sa-section-code')) document.getElementById('sa-section-code').value = codeVal;
 
-      const detectedSubj = ALL_SAUDI_SUBJECTS.find(s => pageText.includes(s)) || document.getElementById('sa-subj-sel')?.value || 'الرياضيات';
-      if (document.getElementById('sa-subj-sel')) document.getElementById('sa-subj-sel').value = detectedSubj;
-
-      let codeVal = (document.getElementById('sa-section-code')?.value || '1').trim();
-      const pageMatch = pageText.match(/(?:شعبة|فصل|الشعبة)\s*[:\-]?\s*([0-9أ-يA-Za-z]+)/);
-      if (pageMatch) {
-        codeVal = pageMatch[1];
-        if (document.getElementById('sa-section-code')) document.getElementById('sa-section-code').value = codeVal;
-      }
-
-      const lessonHeader = (document.querySelector('h1, h2, h3, .card-title, .breadcrumb li:last-child')?.innerText || '').trim().replace(/\s+/g, ' ');
-      const lessonTag = (lessonHeader && lessonHeader.length <= 35 && !lessonHeader.includes('رصد الغياب')) ? ` (${lessonHeader})` : '';
-
-      const formattedKey = `${detectedSubj} - فصل (${codeVal})${lessonTag}`;
+      const formattedKey = gradeVal ? `${subjVal} - ${gradeVal} (${codeVal})` : `${subjVal} - فصل (${codeVal})`;
       smartDB.classes[formattedKey] = {
         students: uniqueStudents,
         stage: stageVal,
-        subject: detectedSubj,
+        subject: subjVal,
         sectionCode: codeVal,
-        lessonName: lessonHeader
+        grade: gradeVal
       };
       smartDB.lastSync = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(smartDB));
 
-      // ضبط جميع الطلاب كحاضرين افتراضياً ومزامنتهم مع مدرستي
+      // ضبط جميع الطلاب في منصة مدرستي كحاضرين افتراضياً
       livePageRows = matchedRows;
       matchedRows.forEach(r => syncRowWithMadrasati(r, true));
 
@@ -298,7 +355,7 @@
       const msgEl = document.getElementById('sa-sync-msg');
       if (msgEl) {
         msgEl.style.color = '#065f46';
-        msgEl.textContent = `✅ تم ربط (${uniqueStudents.length}) طالب بـ "${formattedKey}" وتحضيرهم آلياً`;
+        msgEl.textContent = `✅ تم استيراد (${uniqueStudents.length}) طالب لـ "${formattedKey}" — استبعد الغائب فقط ثم اضغط حفظ`;
       }
     }
   }
@@ -308,7 +365,7 @@
     if (!sel) return;
     const keys = Object.keys(smartDB.classes);
     if (keys.length === 0) {
-      sel.innerHTML = '<option value="">-- يظهر تلقائياً عند فتح الحصة --</option>';
+      sel.innerHTML = '<option value="">-- يظهر تلقائياً عند اختيار الحصة --</option>';
       return;
     }
     sel.innerHTML = keys.map(k => `<option value="${k}">${k}</option>`).join('');
@@ -321,7 +378,7 @@
     if (!className || !smartDB.classes[className]) return;
     const entry = smartDB.classes[className];
     if (entry.stage && document.getElementById('sa-stage-sel')) document.getElementById('sa-stage-sel').value = entry.stage;
-    if (entry.subject && document.getElementById('sa-subj-sel')) document.getElementById('sa-subj-sel').value = entry.subject;
+    if (entry.subject && document.getElementById('sa-subj-input')) document.getElementById('sa-subj-input').value = entry.subject;
     if (entry.sectionCode && document.getElementById('sa-section-code')) document.getElementById('sa-section-code').value = entry.sectionCode;
 
     activeStudentsList = entry.students.map((name, i) => ({
@@ -349,13 +406,13 @@
     if (!area || activeStudentsList.length === 0) return;
 
     area.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v12-row" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1px solid ${st.present ? '#a7f3d0' : '#fecaca'};cursor:pointer;">
+      <div class="sa-v13-row" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1px solid ${st.present ? '#a7f3d0' : '#fecaca'};cursor:pointer;">
         <span style="font-size:12px;font-weight:bold;color:#1e293b;">${idx + 1}. ${st.name}</span>
         <input type="checkbox" ${st.present ? 'checked' : ''} style="width:19px;height:19px;accent-color:#0d9488;cursor:pointer;">
       </div>
     `).join('');
 
-    area.querySelectorAll('.sa-v12-row').forEach(el => {
+    area.querySelectorAll('.sa-v13-row').forEach(el => {
       el.onclick = () => {
         const i = Number(el.getAttribute('data-i'));
         activeStudentsList[i].present = !activeStudentsList[i].present;
@@ -403,7 +460,7 @@
 
   function commitAttendanceToMadrasati() {
     if (activeStudentsList.length === 0) {
-      alert('الرجاء فتح الحصة من الجدول الدراسي أولاً لتظهر قائمة الطلاب.');
+      alert('الرجاء الضغط على مربع الحصة في الجدول الدراسي أولاً لتظهر قائمة الطلاب.');
       return;
     }
 
@@ -425,7 +482,7 @@
       }
       setTimeout(() => officialSaveBtn.click(), 250);
     } else {
-      alert('تم ضبط حالات الحضور والغياب لجميع الطلاب في الصفحة. اضغط زر الحفظ المعتمد في الحصة.');
+      alert('تم ضبط حالات الحضور والغياب لجميع الطلاب. اضغط زر الحفظ المعتمد أسفل صفحة الحصة.');
     }
   }
 
@@ -434,7 +491,7 @@
     const titles = { all: 'كشف الحضور والغياب الكامل', present: 'كشف الطلاب الحاضرين فقط', absent: 'كشف الطلاب الغائبين فقط' };
     const filtered = activeStudentsList.filter(s => mode === 'present' ? s.present : mode === 'absent' ? !s.present : true);
     const stage = document.getElementById('sa-stage-sel')?.value || '';
-    const subj = document.getElementById('sa-subj-sel')?.value || '';
+    const subj = document.getElementById('sa-subj-input')?.value || '';
     const code = document.getElementById('sa-section-code')?.value || '';
     const today = new Date().toLocaleDateString('ar-SA');
 
@@ -468,7 +525,7 @@
   const domObserver = new MutationObserver(() => {
     buildFloatingUI();
     clearTimeout(scanTimer);
-    scanTimer = setTimeout(() => autoImportLessonStudents(), 600);
+    scanTimer = setTimeout(() => autoProgressWorkflow(), 550);
   });
   domObserver.observe(document.body, { childList: true, subtree: true });
 })();
