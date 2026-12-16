@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      19.0
-// @description  واجهة تطبيق كاملة تغطي 98% من الشاشة، تتصغر كشريط في الجدول الدراسي، وتعود تلقائياً بعد اختيار الحصة بالضغط الآلي على زر الحضور واستيراد الحصة والصف والفصل والطلاب وتحضيرهم وحفظ الغياب في منصة مدرستي. تصميم: عبد الرحمن الثقفي.
+// @version      20.0
+// @description  واجهة تطبيق كاملة (98% من الشاشة) مع حجب أي نافذة قديمة متراكبة، تصغير صارم عند الذهاب للجدول الدراسي حتى اختيار الحصة، واستيراد آلي لبيانات الحصة والصف والفصل والطلاب وتحضيرهم وحفظ الغياب في منصة مدرستي. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @allFrames    true
@@ -18,8 +18,8 @@
   // 1. وكيل الإطارات الفرعية (iframes): يلتقط الطلاب وينفذ نقرات الحضور والحفظ
   // =========================================================================
   if (!IS_TOP) {
-    if (window.saFrameAgentV19) return;
-    window.saFrameAgentV19 = true;
+    if (window.saFrameAgentV20) return;
+    window.saFrameAgentV20 = true;
 
     function scanFrameStudents() {
       const rows = Array.from(document.querySelectorAll('table tbody tr, table tr, .row')).filter(r => {
@@ -36,13 +36,13 @@
       });
 
       if (list.length > 0) {
-        window.top.postMessage({ type: 'SA_V19_STUDENTS', students: list }, '*');
+        window.top.postMessage({ type: 'SA_V20_STUDENTS', students: list }, '*');
       }
     }
 
     window.addEventListener('message', (ev) => {
       if (!ev.data || typeof ev.data !== 'object') return;
-      if (ev.data.type === 'SA_V19_SET_STATE') {
+      if (ev.data.type === 'SA_V20_SET_STATE') {
         const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
         if (row) {
           const targetWord = ev.data.present ? 'حاضر' : 'غائب';
@@ -51,7 +51,7 @@
           if (btn) btn.click();
           row.style.backgroundColor = ev.data.present ? '#ecfdf5' : '#fef2f2';
         }
-      } else if (ev.data.type === 'SA_V19_SAVE') {
+      } else if (ev.data.type === 'SA_V20_SAVE') {
         const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
           const t = (el.innerText || el.value || '').trim();
           return (t === 'حفظ' || t.includes('حفظ الغياب') || t.includes('حفظ ورصد') || (t.includes('حفظ') && t.length <= 20)) && el.offsetParent !== null;
@@ -65,16 +65,16 @@
   }
 
   // =========================================================================
-  // 2. واجهة التطبيق الرئيسية (تغطي 98% من الشاشة مع ثبات كامل وأتمتة صفرية)
+  // 2. واجهة التطبيق الرئيسية (98% من الشاشة + حجب النوافذ القديمة + قفل التصغير)
   // =========================================================================
-  if (window.smartAttendanceV19) return;
-  window.smartAttendanceV19 = true;
+  if (window.smartAttendanceV20) return;
+  window.smartAttendanceV20 = true;
 
-  let activeStudentsList = []; // [{ name, present, presentBtn, absentBtn, rowEl, fromFrame, frameIdx }]
+  const LOCK_MIN_KEY = 'sa_v20_waiting_for_lesson';
+  let activeStudentsList = [];
   let lastSignature = '';
   let attendanceClickAttempts = 0;
   let isMinimized = false;
-  let lastRouteType = '';
 
   const ALL_SAUDI_SUBJECTS = [
     "الرياضيات", "الرياضيات 1", "الرياضيات 2", "الرياضيات 3",
@@ -87,19 +87,24 @@
     "التفكير الناقد", "المعرفة المالية", "إدارة الأعمال", "المبادئ القانونية", "اللياقة والثقافة الصحية"
   ];
 
-  // إزالة أي نافذة قديمة متراكمة
-  function purgeLegacyOverlays() {
-    ['sa-v11-box', 'sa-v12-box', 'sa-v13-box', 'sa-v14-box', 'sa-v15-box', 'sa-v16-box', 'sa-v17-app', 'sa-v18-app'].forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.remove();
-    });
-    Array.from(document.querySelectorAll('div')).forEach(div => {
-      if (div.id === 'sa-v19-app' || div.closest('#sa-v19-app')) return;
-      const st = window.getComputedStyle(div);
-      if (st.position === 'fixed' && (div.innerText || '').includes('أداة التحضير الذكي')) {
-        div.remove();
+  // حجب وإزالة أي نافذة قديمة مكررة فوراً بمجرد ظهورها في الصفحة
+  function destroyDuplicateLegacyWindows() {
+    Array.from(document.body.children).forEach(el => {
+      if (el.id === 'sa-v20-app') return;
+      const txt = el.innerText || '';
+      if (txt.includes('أداة التحضير الذكي') || txt.includes('استيراد طلاب الفصل الحالي وحفظه')) {
+        el.style.setProperty('display', 'none', 'important');
+        el.remove();
       }
     });
+  }
+
+  // مراقب فوري لمنع ظهور أي نسخة قديمة في أي جزء من الثانية
+  const antiDuplicateObserver = new MutationObserver(() => {
+    destroyDuplicateLegacyWindows();
+  });
+  if (document.body) {
+    antiDuplicateObserver.observe(document.body, { childList: true });
   }
 
   function extractCleanName(row) {
@@ -168,7 +173,7 @@
   }
 
   window.addEventListener('message', (ev) => {
-    if (ev.data && ev.data.type === 'SA_V19_STUDENTS' && Array.isArray(ev.data.students)) {
+    if (ev.data && ev.data.type === 'SA_V20_STUDENTS' && Array.isArray(ev.data.students)) {
       const incoming = ev.data.students;
       const sig = incoming.map(s => s.name).join('|');
       if (sig === lastSignature) return;
@@ -191,22 +196,21 @@
 
   function broadcastFrameState(idx, present) {
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V19_SET_STATE', idx, present }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V20_SET_STATE', idx, present }, '*'); } catch (e) {}
     });
   }
 
-  // التحكم في وضع التطبيق الكامل (98% من الشاشة) أو الشريط المصغّر في الجدول الدراسي
   function setWindowMinimized(minimize) {
-    const app = document.getElementById('sa-v19-app');
-    const body = document.getElementById('sa-v19-body');
-    const header = document.getElementById('sa-v19-header');
+    const app = document.getElementById('sa-v20-app');
+    const body = document.getElementById('sa-v20-body');
+    const header = document.getElementById('sa-v20-header');
     const btn = document.getElementById('sa-min-toggle-btn');
     const pwaBtn = document.getElementById('sa-install-pwa-btn');
     if (!app || !body || !btn || !header) return;
 
     isMinimized = Boolean(minimize);
     if (isMinimized) {
-      // أصغر ما يمكن كشريط سفلي أنيق أثناء تصفح الجدول الدراسي
+      // شريط صغير جداً في أسفل الشاشة أثناء اختيار الحصة من الجدول
       body.style.display = 'none';
       if (pwaBtn) pwaBtn.style.display = 'none';
       header.style.padding = '8px 14px';
@@ -214,13 +218,13 @@
       app.style.left = '12px';
       app.style.bottom = '12px';
       app.style.transform = 'none';
-      app.style.width = '255px';
+      app.style.width = '250px';
       app.style.height = 'auto';
       app.style.borderRadius = '14px';
       btn.textContent = '⛶';
-      btn.title = 'تكبير التطبيق لملء الشاشة';
+      btn.title = 'تكبير التطبيق';
     } else {
-      // وضع التطبيق الكامل: يغطي 98% عرضاً × 97% ارتفاعاً من الشاشة
+      // وضع التطبيق الكامل: يغطي 98% عرضاً × 97% ارتفاعاً
       body.style.display = 'flex';
       if (pwaBtn) pwaBtn.style.display = 'inline-block';
       header.style.padding = '16px 24px';
@@ -237,15 +241,15 @@
   }
 
   function buildAppUI() {
-    purgeLegacyOverlays();
-    if (document.getElementById('sa-v19-app')) return;
+    destroyDuplicateLegacyWindows();
+    if (document.getElementById('sa-v20-app')) return;
     if (location.pathname.toLowerCase().includes('login') || location.pathname.toLowerCase().includes('signin')) return;
 
     const app = document.createElement('div');
-    app.id = 'sa-v19-app';
+    app.id = 'sa-v20-app';
     app.style.cssText = `
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-      z-index: 999999; width: 98vw; height: 97vh;
+      z-index: 2147483647; width: 98vw; height: 97vh;
       background: #f8fafc; border: 2.5px solid #0d9488; border-radius: 18px;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.38);
       font-family: 'Segoe UI', Tahoma, sans-serif; direction: rtl;
@@ -253,8 +257,7 @@
     `;
 
     app.innerHTML = `
-      <!-- شريط التطبيق العلوي -->
-      <div id="sa-v19-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+      <div id="sa-v20-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
         <div style="display:flex;align-items:center;gap:14px;">
           <div style="background:rgba(255,255,255,0.18);padding:8px;border-radius:14px;display:flex;">
             <svg width="36" height="36" viewBox="0 0 100 100" fill="#ffffff">
@@ -279,15 +282,12 @@
         </div>
       </div>
 
-      <!-- جسم التطبيق الرئيسي -->
-      <div id="sa-v19-body" style="padding:18px 24px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:14px;">
+      <div id="sa-v20-body" style="padding:18px 24px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:14px;">
         
-        <!-- زر الذهاب للجدول الدراسي -->
         <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:16px;border-radius:14px;font-weight:bold;font-size:18px;cursor:pointer;box-shadow:0 5px 16px rgba(15,118,110,0.3);">
           📅 فتح الجدول الدراسي والذهاب للحصة
         </button>
 
-        <!-- لوحة بيانات الحصة المستوردة تلقائياً -->
         <div style="background:#ffffff;border:2px solid #99f6e4;border-radius:16px;padding:16px;box-shadow:0 3px 10px rgba(0,0,0,0.04);">
           <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:12px;text-align:center;">
             <div style="background:#f0fdfa;padding:12px;border-radius:12px;">
@@ -309,11 +309,10 @@
           </div>
 
           <div id="sa-auto-status" style="margin-top:12px;text-align:center;font-size:15px;font-weight:bold;color:#065f46;">
-            اضغط على «فتح الجدول الدراسي والذهاب للحصة» ثم اختر الحصة؛ وسيتم جلب جميع البيانات والطلاب آلياً.
+            اضغط على «فتح الجدول الدراسي والذهاب للحصة»؛ وستتصغر الأداة حتى تختار الحصة ثم تعود تلقائياً بالطلاب.
           </div>
         </div>
 
-        <!-- عدّاد الحضور والغياب الواضح -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
           <div style="background:#ecfdf5;border:2px solid #6ee7b7;color:#065f46;padding:12px;border-radius:14px;text-align:center;font-size:18px;font-weight:bold;">
             ✅ الحاضرون: <span id="sa-present-num">0</span>
@@ -323,7 +322,6 @@
           </div>
         </div>
 
-        <!-- قائمة طلاب الحصة (خطوط كبيرة وواضحة جداً) -->
         <div id="sa-students-list-box" style="flex:1;min-height:240px;overflow-y:auto;background:#ffffff;border:2px solid #cbd5e1;border-radius:16px;padding:12px;">
           <div style="text-align:center;color:#64748b;padding:42px 20px;font-size:17px;line-height:1.9;">
             بمجرد اختيار الحصة من الجدول الدراسي:<br>
@@ -332,12 +330,10 @@
           </div>
         </div>
 
-        <!-- زر الحفظ المباشر -->
         <button id="sa-save-madrasati-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:17px;border-radius:14px;font-weight:bold;font-size:18px;cursor:pointer;box-shadow:0 6px 18px rgba(13,148,136,0.32);">
           💾 حفظ الغياب في منصة مدرستي الآن
         </button>
 
-        <!-- أزرار الطباعة -->
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
           <button id="sa-pr-all" type="button" style="background:#ffffff;border:2px solid #cbd5e1;color:#1e293b;padding:11px;border-radius:12px;font-weight:bold;font-size:14px;cursor:pointer;">🖨️ الكشف كاملاً</button>
           <button id="sa-pr-pres" type="button" style="background:#ecfdf5;border:2px solid #a7f3d0;color:#065f46;padding:11px;border-radius:12px;font-weight:bold;font-size:14px;cursor:pointer;">✅ الحاضرون فقط</button>
@@ -348,9 +344,16 @@
 
     document.body.appendChild(app);
 
+    // إذا كان المعلم في وضع انتظار اختيار الحصة، تظل الأداة مصغّرة فور تحميل الصفحة
+    if (sessionStorage.getItem(LOCK_MIN_KEY) === '1') {
+      setWindowMinimized(true);
+    }
+
     document.getElementById('sa-min-toggle-btn').onclick = (e) => {
       e.stopPropagation();
-      setWindowMinimized(!isMinimized);
+      const nextState = !isMinimized;
+      if (!nextState) sessionStorage.removeItem(LOCK_MIN_KEY);
+      setWindowMinimized(nextState);
     };
 
     document.getElementById('sa-install-pwa-btn').onclick = () => {
@@ -362,18 +365,23 @@
     };
 
     document.getElementById('sa-go-schedule-btn').onclick = () => {
+      // تفعيل قفل التصغير: تظل مصغّرة طوال التصفح حتى يتم اختيار حصة فعلية
+      sessionStorage.setItem(LOCK_MIN_KEY, '1');
       setWindowMinimized(true);
-      const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a =>
-        (a.innerText || '').includes('الجدول الدراسي') ||
-        (a.getAttribute('href') || '').toLowerCase().includes('teacherschedule') ||
-        (a.getAttribute('href') || '').toLowerCase().includes('schoolschedule')
-      );
-      if (scheduleLink && scheduleLink.href && !scheduleLink.href.endsWith('#')) {
-        window.location.href = scheduleLink.href;
-      } else if (scheduleLink) {
+
+      // البحث عن رابط "الجدول الدراسي" الفعلي الموجود في قائمة منصة مدرستي للمدرسة الحالية
+      const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a => {
+        if (a.closest('#sa-v20-app')) return false;
+        const txt = (a.innerText || '').trim();
+        const href = (a.getAttribute('href') || '').toLowerCase();
+        return txt === 'الجدول الدراسي' || txt.includes('الجدول الدراسي') || href.includes('schedule');
+      });
+
+      if (scheduleLink) {
         scheduleLink.click();
       } else {
-        window.location.href = 'https://schools.madrasati.sa/SchoolSchedule/Schedule/TeacherSchedule';
+        // العودة للرئيسية لفتح القائمة الجانبية إذا لم يكن الرابط ظاهراً
+        window.location.href = 'https://schools.madrasati.sa/Home/Index';
       }
     };
 
@@ -384,30 +392,31 @@
   }
 
   function runZeroTouchAutomation() {
-    purgeLegacyOverlays();
+    destroyDuplicateLegacyWindows();
 
     const hrefLower = location.href.toLowerCase();
-    const isSchedulePage = hrefLower.includes('teacherschedule') || hrefLower.includes('schoolschedule');
-    const isLessonPage = !isSchedulePage && (
-      document.body.innerText.includes('الحضور والتحفيز') ||
-      document.body.innerText.includes('إدارة الحصص') ||
-      hrefLower.includes('lesson') ||
-      hrefLower.includes('lecture')
+    const pageText = document.body.innerText || '';
+    const isSchedulePage = hrefLower.includes('schedule');
+
+    // اكتشاف الدخول الفعلي لصفحة الحصة (إدارة الحصص أو وجود زر الحضور والتحفيز)
+    const isActualLessonPage = !isSchedulePage && !hrefLower.includes('notpermitted') && (
+      pageText.includes('الحضور والتحفيز') ||
+      pageText.includes('إدارة الحصص') ||
+      /الحصة\s+(الأولى|الثانية|الثالثة|الرابعة|الخامسة|السادسة|السابعة|الثامنة)/.test(pageText)
     );
 
-    const currentRouteType = isSchedulePage ? 'schedule' : (isLessonPage ? 'lesson' : 'home');
-
-    // تغيير وضع النافذة تلقائياً عند الانتقال بين الصفحات مع الحفاظ على ثباتها
-    if (currentRouteType !== lastRouteType) {
-      lastRouteType = currentRouteType;
-      if (currentRouteType === 'schedule') {
-        setWindowMinimized(true); // تتصغر كشريط صغير جداً في الجدول الدراسي
-      } else {
-        setWindowMinimized(false); // تتكبر إلى 98% من الشاشة في الرئيسية وعند فتح الحصة
+    if (isSchedulePage) {
+      // في الجدول الدراسي: تبقى مصغّرة دائماً
+      if (!isMinimized) setWindowMinimized(true);
+    } else if (isActualLessonPage) {
+      // بمجرد اختيار الحصة والدخول لصفحتها: نفك قفل التصغير ونكبر الأداة لـ 98% فوراً!
+      if (sessionStorage.getItem(LOCK_MIN_KEY) === '1') {
+        sessionStorage.removeItem(LOCK_MIN_KEY);
+        setWindowMinimized(false);
       }
     }
 
-    // تحديث بطاقة بيانات الحصة والصف والفصل والمادة تلقائياً
+    // تحديث بيانات الحصة والصف والفصل والمادة تلقائياً
     const meta = readLiveLessonFromPage();
     if (document.getElementById('sa-disp-period')) {
       document.getElementById('sa-disp-period').textContent = meta.periodName;
@@ -416,9 +425,9 @@
     }
 
     // اكتشاف زر الحضور والتحفيز والضغط عليه تلقائياً حتى يظهر جدول الطلاب
-    if (isLessonPage && activeStudentsList.length === 0 && attendanceClickAttempts < 5) {
+    if (isActualLessonPage && activeStudentsList.length === 0 && attendanceClickAttempts < 6) {
       const openBtn = Array.from(document.querySelectorAll('button, a')).find(el => {
-        if (el.closest('#sa-v19-app')) return false;
+        if (el.closest('#sa-v20-app')) return false;
         const txt = (el.innerText || '').trim();
         return (txt.includes('الحضور والتحفيز') || txt.includes('رصد الغياب')) && el.offsetParent !== null;
       });
@@ -437,7 +446,7 @@
     let foundRows = [];
     for (const d of docsToScan) {
       const candidateRows = Array.from(d.querySelectorAll('table tbody tr, table tr, .row, .list-group-item')).filter(el => {
-        if (el.closest('#sa-v19-app')) return false;
+        if (el.closest('#sa-v20-app')) return false;
         const btns = Array.from(el.querySelectorAll('button, a, input[type="radio"]'));
         return btns.some(b => (b.innerText || b.value || '').trim() === 'حاضر') &&
                btns.some(b => (b.innerText || b.value || '').trim() === 'غائب');
@@ -480,6 +489,7 @@
 
   function populateStudentsAutomatically(studentsArray) {
     activeStudentsList = studentsArray;
+    sessionStorage.removeItem(LOCK_MIN_KEY);
     if (isMinimized) setWindowMinimized(false);
 
     if (document.getElementById('sa-disp-count')) {
@@ -508,7 +518,7 @@
     if (!box || activeStudentsList.length === 0) return;
 
     box.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v19-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-bottom:9px;border-radius:13px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:2px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
+      <div class="sa-v20-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-bottom:9px;border-radius:13px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:2px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
         <div style="display:flex;align-items:center;gap:12px;">
           <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:bold;">
             ${idx + 1}
@@ -524,7 +534,7 @@
       </div>
     `).join('');
 
-    box.querySelectorAll('.sa-v19-student-card').forEach(card => {
+    box.querySelectorAll('.sa-v20-student-card').forEach(card => {
       card.onclick = (e) => {
         e.stopPropagation();
         const i = Number(card.getAttribute('data-i'));
@@ -549,7 +559,7 @@
     activeStudentsList.forEach(st => setStudentState(st, st.present));
 
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V19_SAVE' }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V20_SAVE' }, '*'); } catch (e) {}
     });
 
     const docsToScan = [document];
@@ -560,7 +570,7 @@
     let saveBtn = null;
     for (const d of docsToScan) {
       saveBtn = Array.from(d.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
-        if (el.closest('#sa-v19-app')) return false;
+        if (el.closest('#sa-v20-app')) return false;
         const txt = (el.innerText || el.value || '').trim();
         return (txt === 'حفظ' || txt.includes('حفظ الغياب') || txt.includes('حفظ ورصد') || (txt.includes('حفظ') && txt.length <= 20)) && el.offsetParent !== null;
       });
@@ -617,5 +627,5 @@
   setInterval(() => {
     buildAppUI();
     runZeroTouchAutomation();
-  }, 1000);
+  }, 900);
 })();
