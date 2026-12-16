@@ -19,7 +19,7 @@
     }
     .box {
       width: 100%;
-      max-width: 580px;
+      max-width: 560px;
       background: #ffffff;
       border-radius: 20px;
       border: 2.5px solid #0d9488;
@@ -49,14 +49,12 @@
     }
     .apple { background: #f0fdfa; border: 2px solid #5eead4; }
     .android { background: #f8fafc; border: 2px solid #cbd5e1; }
-    .universal { background: #fffbeb; border: 2px solid #fcd34d; }
     .sec-title {
       font-weight: bold;
       font-size: 16.5px;
       color: #0f766e;
     }
     .android .sec-title { color: #1e293b; }
-    .universal .sec-title { color: #92400e; }
     .btn {
       display: block;
       width: 100%;
@@ -74,7 +72,6 @@
     .btn-dark { background: #0f172a; color: #ffffff; }
     .btn-slate { background: #334155; color: #ffffff; }
     .btn-teal { background: #0d9488; color: #ffffff; }
-    .btn-amber { background: #d97706; color: #ffffff; }
     .btn-madrasati {
       background: linear-gradient(135deg, #0f766e, #115e59);
       color: #ffffff;
@@ -82,18 +79,9 @@
       padding: 14px;
       box-shadow: 0 5px 15px rgba(15, 118, 110, 0.28);
     }
-    .bookmarklet-box {
-      background: #ffffff;
-      border: 1.5px dashed #d97706;
-      border-radius: 10px;
-      padding: 10px;
-      text-align: center;
-      font-size: 13px;
-      color: #78350f;
-    }
     .status-msg {
       text-align: center;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: bold;
       color: #065f46;
       display: none;
@@ -117,42 +105,32 @@
     </div>
 
     <div class="body">
-      <!-- 1. أنظمة أبل -->
+      <!-- أنظمة أبل -->
       <div class="section apple">
-        <div class="sec-title">🍎 أنظمة أبل (iPhone / iPad — Safari)</div>
+        <div class="sec-title">🍎 أنظمة أبل (iPhone / iPad)</div>
         <a class="btn btn-dark" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank">
           1️⃣ تثبيت أداة الملحقات المجانية (Userscripts)
         </a>
-        <button id="copy-apple-code-btn" type="button" class="btn btn-teal">
-          2️⃣ نسخ كود أداة التحضير الذكي (للصقه في تطبيق Userscripts)
+        <button id="download-apple-userscript-btn" type="button" class="btn btn-teal">
+          2️⃣ تنزيل ملف أداة التحضير الذكي (smart-attendance.user.js)
         </button>
-        <div id="apple-copy-status" class="status-msg">✅ تم نسخ كود الأداة! افتح تطبيق Userscripts واضغط (+) ثم الصق الكود.</div>
+        <div id="apple-dl-status" class="status-msg">
+          ✅ تم تنزيل الملف! احفظه في مجلد Userscripts داخل تطبيق «الملفات» ليتفعل تلقائياً في Safari.
+        </div>
       </div>
 
-      <!-- 2. أنظمة أندرويد والكمبيوتر -->
+      <!-- أنظمة أندرويد والكمبيوتر -->
       <div class="section android">
-        <div class="sec-title">🤖 أنظمة أندرويد (Edge / Kiwi) والكمبيوتر (Chrome)</div>
+        <div class="sec-title">🤖 أنظمة أندرويد (Edge / Kiwi) والكمبيوتر</div>
+        <a class="btn btn-dark" href="https://play.google.com/store/apps/details?id=com.microsoft.emmx" target="_blank">
+          1️⃣ متصفح Microsoft Edge للأندرويد (يدعم الإضافات مجاناً)
+        </a>
         <a class="btn btn-slate" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank">
-          1️⃣ تثبيت أداة الملحقات (Tampermonkey)
+          2️⃣ تثبيت أداة الملحقات (Tampermonkey)
         </a>
         <a class="btn btn-teal" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
-          2️⃣ تثبيت أداة التحضير الذكي مباشرة
+          3️⃣ تثبيت أداة التحضير الذكي مباشرة
         </a>
-      </div>
-
-      <!-- 3. التشغيل المباشر في جميع المتصفحات (Safari و Chrome أندرويد بدون إضافات) -->
-      <div class="section universal">
-        <div class="sec-title">⚡ تشغيل مباشر في أي متصفح (Safari / Chrome أندرويد) بدون إضافات</div>
-        <div class="bookmarklet-box">
-          احفظ الزر التالي في <b>المفضلة (Bookmarks)</b> أو اسحبه لشريط المفضلة، وعند فتح مدرستي اضغط عليه من المفضلة لتعمل الأداة فوراً:<br><br>
-          <a id="smart-bookmarklet-link" class="btn btn-amber" href="javascript:(function(){var s=document.createElement('script');s.src='https://althagafi993.github.io/smart-attendance/smart-attendance.user.js?t='+Date.now();document.body.appendChild(s);})();">
-            🚀 تشغيل أداة التحضير الذكي
-          </a>
-        </div>
-        <button id="copy-bookmarklet-btn" type="button" class="btn btn-dark">
-          📋 نسخ رابط التشغيل السريع لإضافته للمفضلة في الجوال
-        </button>
-        <div id="bm-copy-status" class="status-msg">✅ تم نسخ الرابط! الصقه كعنوان URL لأي صفحة في المفضلة.</div>
       </div>
 
       <!-- الانتقال الآمن إلى منصتي -->
@@ -167,32 +145,28 @@
   </div>
 
   <script>
-    // نسخ كود السكريبت كاملاً للآيفون بضغطة واحدة دون فتح صفحة الأكواد الطويلة
-    document.getElementById('copy-apple-code-btn').onclick = async function () {
+    // تنزيل ملف .user.js كملف فعلي جاهز للآيفون (Safari) دون فتح صفحة الأكواد الطويلة
+    document.getElementById('download-apple-userscript-btn').onclick = async function () {
       const btn = this;
-      const status = document.getElementById('apple-copy-status');
-      btn.textContent = '⏳ جاري جلب ونسخ الكود...';
+      const status = document.getElementById('apple-dl-status');
+      btn.textContent = '⏳ جاري تجهيز ملف الأداة للتنزيل...';
       try {
         const res = await fetch('https://althagafi993.github.io/smart-attendance/smart-attendance.user.js?v=' + Date.now());
         const code = await res.text();
-        await navigator.clipboard.writeText(code);
-        btn.textContent = '✅ تم نسخ كود أداة التحضير الذكي';
+        const blob = new Blob([code], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'smart-attendance.user.js';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        btn.textContent = '✅ تم تنزيل ملف أداة التحضير الذكي';
         status.style.display = 'block';
       } catch (e) {
-        btn.textContent = '2️⃣ نسخ كود أداة التحضير الذكي';
+        btn.textContent = '2️⃣ تنزيل ملف أداة التحضير الذكي (smart-attendance.user.js)';
         window.location.href = 'https://althagafi993.github.io/smart-attendance/smart-attendance.user.js';
-      }
-    };
-
-    // نسخ رابط التشغيل السريع للمفضلة في Safari و Chrome
-    document.getElementById('copy-bookmarklet-btn').onclick = async function () {
-      const bmHref = document.getElementById('smart-bookmarklet-link').getAttribute('href');
-      const status = document.getElementById('bm-copy-status');
-      try {
-        await navigator.clipboard.writeText(bmHref);
-        status.style.display = 'block';
-      } catch (e) {
-        prompt('انسخ الرابط التالي وضعه في المفضلة:', bmHref);
       }
     };
   </script>
