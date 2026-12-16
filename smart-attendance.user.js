@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      29.0
-// @description  استيراد تلقائي ويدوي فوري لجميع طلاب الفصل بعد اختيار الحصة، تفعيل زر تحديث جلب الطلاب بالمسح العميق، وتحضير جميع الطلاب بالاستثناء وحفظ الغياب في منصة مدرستي. تصميم: عبد الرحمن الثقفي.
+// @version      30.0
+// @description  تسلسل دقيق: مصغرة عند الدخول، تكبير تلقائي بعد اختيار المدرسة/المرحلة، تصغير في الجدول الدراسي، وتكبير تلقائي بعد اختيار الحصة مع فتح زر الحضور والتحفيز داخل الحصة تلقائياً (دون لمس التقارير) واستيراد بيانات الحصة وجميع الطلاب لتحضيرهم وحفظ الغياب. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @allFrames    true
@@ -19,13 +19,11 @@
     return (el.innerText || el.textContent || el.value || el.getAttribute('title') || el.getAttribute('aria-label') || '').trim();
   }
 
-  // فحص شامل هل العنصر يمثل صف طالب في قائمة الحضور (يدعم جميع أنماط مدرستي)
   function isStudentAttendanceRow(row) {
-    if (!row || (row.closest && row.closest('#sa-v29-app'))) return false;
+    if (!row || (row.closest && row.closest('#sa-v30-app'))) return false;
     const text = (row.innerText || '').trim();
     if (!text || text.length < 5) return false;
 
-    // استبعاد صفوف رؤوس الجداول
     if (
       (text.includes('اسم الطالب') && (text.includes('الحضور') || text.includes('الإجراءات') || text.includes('الرقم'))) ||
       text.includes('تحديد الكل حاضر')
@@ -33,7 +31,6 @@
       return false;
     }
 
-    // البحث عن أي عنصر تحكم للحضور داخل الصف (حتى لو كان input مخفياً داخل label)
     const controls = Array.from(row.querySelectorAll('button, a, label, span, div, input[type="radio"], input[type="checkbox"], select'));
     const hasPresentWord = controls.some(b => {
       const t = getControlLabel(b);
@@ -96,7 +93,6 @@
 
     const targetWord = isPresent ? 'حاضر' : 'غائب';
 
-    // 1) زر أو رابط أو label يحمل نص "حاضر" أو "غائب"
     const textBtn = Array.from(row.querySelectorAll('button, a, label, span')).find(b => getControlLabel(b) === targetWord);
     if (textBtn) {
       textBtn.click();
@@ -108,7 +104,6 @@
       return;
     }
 
-    // 2) قائمة منسدلة (<select>)
     const sel = Array.from(row.querySelectorAll('select')).find(s =>
       Array.from(s.options).some(o => o.text.includes('حاضر') || o.text.includes('غائب'))
     );
@@ -121,7 +116,6 @@
       return;
     }
 
-    // 3) أزرار اختيار (Radio Buttons)
     const radios = Array.from(row.querySelectorAll('input[type="radio"]'));
     if (radios.length >= 2) {
       const matchRadio = radios.find(r => {
@@ -137,7 +131,6 @@
       return;
     }
 
-    // 4) خانة اختيار (Checkbox)
     const chk = row.querySelector('input[type="checkbox"]');
     if (chk && chk.checked !== isPresent) {
       chk.click();
@@ -148,8 +141,8 @@
   // 1. وكيل الإطارات الفرعية (iframes)
   // =========================================================================
   if (!IS_TOP) {
-    if (window.saFrameAgentV29) return;
-    window.saFrameAgentV29 = true;
+    if (window.saFrameAgentV30) return;
+    window.saFrameAgentV30 = true;
 
     function scanFrameStudents(forceSend) {
       try {
@@ -176,7 +169,7 @@
         });
 
         if (list.length > 0) {
-          window.top.postMessage({ type: 'SA_V29_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
+          window.top.postMessage({ type: 'SA_V30_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
         }
       } catch (e) {}
     }
@@ -184,12 +177,12 @@
     window.addEventListener('message', (ev) => {
       try {
         if (!ev.data || typeof ev.data !== 'object') return;
-        if (ev.data.type === 'SA_V29_FORCE_SCAN') {
+        if (ev.data.type === 'SA_V30_FORCE_SCAN') {
           scanFrameStudents(true);
-        } else if (ev.data.type === 'SA_V29_SET_STATE') {
+        } else if (ev.data.type === 'SA_V30_SET_STATE') {
           const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
           if (row) applyDomRowState(row, ev.data.present);
-        } else if (ev.data.type === 'SA_V29_SAVE') {
+        } else if (ev.data.type === 'SA_V30_SAVE') {
           const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
             const t = getControlLabel(el);
             return (t === 'حفظ' || t.includes('حفظ الغياب') || t.includes('حفظ ورصد') || (t.includes('حفظ') && t.length <= 20)) && el.offsetParent !== null;
@@ -199,26 +192,26 @@
       } catch (e) {}
     });
 
-    setInterval(() => scanFrameStudents(false), 700);
+    setInterval(() => scanFrameStudents(false), 650);
     return;
   }
 
   // =========================================================================
   // 2. واجهة التطبيق الرئيسية في الصفحة العليا
   // =========================================================================
-  if (window.smartAttendanceV29) return;
-  window.smartAttendanceV29 = true;
+  if (window.smartAttendanceV30) return;
+  window.smartAttendanceV30 = true;
 
-  const SCHOOL_SELECTED_KEY = 'sa_v29_school_selected';
-  const CLICKED_SLOT_DATA_KEY = 'sa_v29_clicked_slot_data';
-  const SCHEDULE_LOCK_KEY = 'sa_v29_schedule_lock';
-  const LESSON_ACTIVE_KEY = 'sa_v29_lesson_active';
-  const MANUAL_EXPAND_LOCK_KEY = 'sa_v29_manual_expand_lock';
+  const SCHOOL_SELECTED_KEY = 'sa_v30_school_selected';
+  const CLICKED_SLOT_DATA_KEY = 'sa_v30_clicked_slot_data';
+  const SCHEDULE_LOCK_KEY = 'sa_v30_schedule_lock';
+  const LESSON_ACTIVE_KEY = 'sa_v30_lesson_active';
+  const MANUAL_EXPAND_LOCK_KEY = 'sa_v30_manual_expand_lock';
 
   let activeStudentsList = [];
   let lastSignature = '';
-  let hasTriggeredAttendanceOpen = false;
-  let lastAttendanceTriggerTime = 0;
+  let lastAttendanceClickTime = 0;
+  let attendanceAutoClicksCount = 0;
   let currentUiMode = ''; // 'minimized' | 'full'
 
   const ALL_SAUDI_SUBJECTS = [
@@ -234,7 +227,7 @@
 
   function expandPaginationIfPresent(doc) {
     try {
-      const selects = Array.from(doc.querySelectorAll('select')).filter(s => !s.closest('#sa-v29-app'));
+      const selects = Array.from(doc.querySelectorAll('select')).filter(s => !s.closest('#sa-v30-app'));
       for (const sel of selects) {
         const opts = Array.from(sel.options);
         const allOpt = opts.find(o => o.value === '-1' || o.text.includes('الكل') || o.text.includes('All') || Number(o.value) >= 100);
@@ -246,42 +239,73 @@
     } catch (e) {}
   }
 
-  // النقر على زر فتح قائمة الحضور والغياب في الصفحة (إن وُجد)
-  function tryOpenAttendanceDrawerOrModal() {
-    const candidates = Array.from(document.querySelectorAll('button, a, span, div[onclick], li[onclick]')).filter(el => {
-      if (el.closest('#sa-v29-app')) return false;
-      const txt = getControlLabel(el);
-      return (
-        txt === 'الحضور والتحفيز' ||
-        txt.includes('الحضور والتحفيز') ||
-        txt === 'الحضور والغياب' ||
-        txt.includes('الحضور والغياب') ||
-        txt.includes('رصد الغياب') ||
-        txt.includes('رصد الحضور') ||
-        txt.includes('تحضير الطلاب')
-      ) && el.offsetParent !== null;
-    });
-
-    if (candidates.length > 0) {
-      // نفضل الرابط أو الزر المباشر الأصغر نصاً
-      candidates.sort((a, b) => getControlLabel(a).length - getControlLabel(b).length);
-      candidates[0].click();
+  // التحقق هل العنصر في القائمة الجانبية أو الترويسة أو التذييل (لتجنب النقر على "التقارير / تقارير الحضور" نهائياً!)
+  function isInsideNavigationOrSidebar(el) {
+    if (!el) return true;
+    if (el.closest('nav, aside, header, footer, .sidebar, .main-menu, .side-menu, #sidebar, #nav, .navbar, .navigation')) {
+      return true;
+    }
+    const href = (el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '').toLowerCase();
+    if (href.includes('report') || href.includes('statistic') || href.includes('dashboard')) {
       return true;
     }
     return false;
   }
 
+  // النقر الآمن والحصري على زر "الحضور والتحفيز" داخل محتوى صفحة الحصة فقط
+  function clickLessonAttendanceButtonSafely() {
+    const allowedExactOrStrongPhrases = [
+      'الحضور والتحفيز',
+      'رصد الغياب',
+      'رصد الحضور',
+      'تحضير الطلاب'
+    ];
+
+    const candidates = Array.from(document.querySelectorAll('button, a, span, div[onclick]')).filter(el => {
+      if (el.closest('#sa-v30-app')) return false;
+      if (isInsideNavigationOrSidebar(el)) return false;
+      if (el.offsetParent === null) return false;
+
+      const txt = getControlLabel(el);
+      if (!txt || txt.length > 35) return false;
+      if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول')) {
+        return false;
+      }
+
+      return allowedExactOrStrongPhrases.some(phrase => txt === phrase || txt.includes(phrase));
+    });
+
+    if (candidates.length > 0) {
+      // الأولوية القصوى لزر "الحضور والتحفيز"
+      candidates.sort((a, b) => {
+        const aIsMain = getControlLabel(a).includes('الحضور والتحفيز') ? 0 : 1;
+        const bIsMain = getControlLabel(b).includes('الحضور والتحفيز') ? 0 : 1;
+        if (aIsMain !== bIsMain) return aIsMain - bIsMain;
+        return getControlLabel(a).length - getControlLabel(b).length;
+      });
+
+      const targetBtn = candidates[0];
+      targetBtn.click();
+      // إطلاق حدث النقر البرمجي الكامل لضمان استجابة أزرار ASP.NET / JS في مدرستي
+      targetBtn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+      return true;
+    }
+    return false;
+  }
+
+  // مراقبة نقرات المعلم في المنصة
   document.addEventListener('click', (e) => {
     try {
       const target = e.target;
-      if (!target || target.closest('#sa-v29-app')) return;
+      if (!target || target.closest('#sa-v30-app')) return;
 
       const hrefLower = location.href.toLowerCase();
       const isCurrentlyInSchedule = hrefLower.includes('schedule') || hrefLower.includes('timetable');
 
+      // 1) عند اختيار الحصة من الجدول الدراسي
       if (isCurrentlyInSchedule) {
         const cell = target.closest('td, .fc-event, .schedule-item, .lesson-card, a[href], [onclick]');
-        if (cell) {
+        if (cell && !isInsideNavigationOrSidebar(cell)) {
           const txt = (cell.innerText || '').trim().replace(/\s+/g, ' ');
           const gMatch = txt.match(/((?:ال)?(?:أول|ثاني|ثالث)\s*(?:ابتدائي|متوسط|ثانوي))\s*[-/\\]?\s*([0-9أ-يA-Za-z]+)/);
           const hasSubj = ALL_SAUDI_SUBJECTS.some(s => txt.includes(s));
@@ -316,9 +340,11 @@
               ts: Date.now()
             }));
 
+            // تفعيل وضع الحصة وتكبير الأداة فوراً
             sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
             sessionStorage.setItem(LESSON_ACTIVE_KEY, '1');
-            hasTriggeredAttendanceOpen = false;
+            attendanceAutoClicksCount = 0;
+            lastAttendanceClickTime = 0;
             lastSignature = '';
             activeStudentsList = [];
             applyUiMode('full');
@@ -327,6 +353,7 @@
         }
       }
 
+      // 2) عند اختيار المدرسة / المرحلة
       const clickable = target.closest('a, button, .card, [onclick]');
       if (clickable) {
         const txt = (clickable.innerText || '').trim();
@@ -415,7 +442,7 @@
   }
 
   window.addEventListener('message', (ev) => {
-    if (ev.data && ev.data.type === 'SA_V29_STUDENTS' && Array.isArray(ev.data.students)) {
+    if (ev.data && ev.data.type === 'SA_V30_STUDENTS' && Array.isArray(ev.data.students)) {
       const incoming = ev.data.students;
       const sig = incoming.map(s => s.name).join('|');
       if (!ev.data.force && sig === lastSignature && activeStudentsList.length === incoming.length) return;
@@ -436,14 +463,14 @@
 
   function broadcastFrameState(idx, present) {
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V29_SET_STATE', idx, present }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V30_SET_STATE', idx, present }, '*'); } catch (e) {}
     });
   }
 
   function applyUiMode(mode) {
-    const app = document.getElementById('sa-v29-app');
-    const miniCard = document.getElementById('sa-v29-mini-card');
-    const fullWrap = document.getElementById('sa-v29-full-wrap');
+    const app = document.getElementById('sa-v30-app');
+    const miniCard = document.getElementById('sa-v30-mini-card');
+    const fullWrap = document.getElementById('sa-v30-full-wrap');
     if (!app || !miniCard || !fullWrap) return;
 
     currentUiMode = mode;
@@ -483,10 +510,10 @@
     try {
       const targetRoot = document.body || document.documentElement;
       if (!targetRoot) return;
-      if (document.getElementById('sa-v29-app')) return;
+      if (document.getElementById('sa-v30-app')) return;
 
       const app = document.createElement('div');
-      app.id = 'sa-v29-app';
+      app.id = 'sa-v30-app';
       app.style.cssText = `
         position: fixed; bottom: 14px; left: 14px; z-index: 2147483647;
         width: auto; height: auto; border-radius: 15px;
@@ -497,8 +524,7 @@
       `;
 
       app.innerHTML = `
-        <!-- الوضع المصغّر: بطاقة مستطيلة أنيقة في زاوية الشاشة بالأسفل -->
-        <div id="sa-v29-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;color:#ffffff;cursor:pointer;">
+        <div id="sa-v30-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;color:#ffffff;cursor:pointer;">
           <div style="display:flex;align-items:center;gap:10px;">
             <div style="background:rgba(255,255,255,0.2);padding:6px;border-radius:10px;display:flex;flex-shrink:0;">
               <svg width="26" height="26" viewBox="0 0 100 100" fill="#ffffff">
@@ -519,9 +545,8 @@
           </button>
         </div>
 
-        <!-- الوضع الكامل (98% من الشاشة) -->
-        <div id="sa-v29-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;">
-          <div id="sa-v29-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:15px 22px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+        <div id="sa-v30-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;">
+          <div id="sa-v30-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:15px 22px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
             <div style="display:flex;align-items:center;gap:12px;">
               <div style="background:rgba(255,255,255,0.18);padding:7px;border-radius:12px;display:flex;">
                 <svg width="32" height="32" viewBox="0 0 100 100" fill="#ffffff">
@@ -546,7 +571,7 @@
             </div>
           </div>
 
-          <div id="sa-v29-body" style="padding:16px 22px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
+          <div id="sa-v30-body" style="padding:16px 22px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
             
             <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:15px;border-radius:13px;font-weight:bold;font-size:18px;cursor:pointer;box-shadow:0 5px 15px rgba(15,118,110,0.3);">
               📅 الذهاب إلى الجدول المدرسي لاختيار الحصة
@@ -602,7 +627,7 @@
             <div id="sa-students-list-box" style="flex:1;min-height:220px;overflow-y:auto;background:#ffffff;border:2px solid #cbd5e1;border-radius:15px;padding:12px;">
               <div style="text-align:center;color:#64748b;padding:38px 18px;font-size:16.5px;line-height:1.9;">
                 بعد اختيار الحصة من الجدول الدراسي:<br>
-                ستتكبر الأداة تلقائياً وتستورد <b>جميع طلاب الفصل</b> بعبارة (<b>✅ حاضر</b>)؛<br>
+                ستتكبر الأداة تلقائياً وتفتح قائمة الحضور وتستورد <b>جميع طلاب الفصل</b> بعبارة (<b>✅ حاضر</b>)؛<br>
                 أزل علامة الصح من بجانب الطالب الغائب فقط ثم اضغط حفظ الغياب.
               </div>
             </div>
@@ -622,7 +647,7 @@
 
       targetRoot.appendChild(app);
 
-      document.getElementById('sa-v29-mini-card').onclick = () => {
+      document.getElementById('sa-v30-mini-card').onclick = () => {
         sessionStorage.setItem(SCHOOL_SELECTED_KEY, '1');
         sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
         sessionStorage.setItem(MANUAL_EXPAND_LOCK_KEY, '1');
@@ -637,35 +662,25 @@
         applyUiMode('minimized');
       };
 
-      // تفعيل زر "🔄 تحديث جلب الطلاب" بالمسح العميق وفتح قائمة الحضور إن لم تكن مفتوحة
       document.getElementById('sa-manual-refresh-students').onclick = (e) => {
         e.stopPropagation();
         const statusEl = document.getElementById('sa-auto-status');
         if (statusEl) {
           statusEl.style.color = '#0f766e';
-          statusEl.textContent = '⏳ جاري تحديث وجلب جميع طلاب الفصل من الصفحة...';
+          statusEl.textContent = '⏳ جاري فتح قائمة الحضور واستيراد جميع طلاب الفصل...';
         }
-        hasTriggeredAttendanceOpen = false;
+        attendanceAutoClicksCount = 0;
+        lastAttendanceClickTime = 0;
         lastSignature = '';
 
-        // 1. محاولة فتح نافذة/تبويب الحضور والتحفيز إن كانت القائمة مغلقة
-        tryOpenAttendanceDrawerOrModal();
-
-        // 2. طلب مسح فوري من جميع الإطارات الفرعية (iframes)
+        clickLessonAttendanceButtonSafely();
         document.querySelectorAll('iframe').forEach(f => {
-          try { f.contentWindow.postMessage({ type: 'SA_V29_FORCE_SCAN' }, '*'); } catch (err) {}
+          try { f.contentWindow.postMessage({ type: 'SA_V30_FORCE_SCAN' }, '*'); } catch (err) {}
         });
 
-        // 3. تنفيذ فحص فوري وبعد 800 ملي ثانية وبعد 1800 ملي ثانية لضمان التقاط البيانات بعد تحميل AJAX
         evaluateCurrentStageAndMode(true);
-        setTimeout(() => evaluateCurrentStageAndMode(true), 800);
-        setTimeout(() => {
-          evaluateCurrentStageAndMode(true);
-          if (activeStudentsList.length === 0 && statusEl) {
-            statusEl.style.color = '#b45309';
-            statusEl.textContent = '⚠️ تأكد من فتح زر «الحضور والتحفيز» أو «رصد الغياب» في صفحة الحصة ثم اضغط «تحديث جلب الطلاب».';
-          }
-        }, 1800);
+        setTimeout(() => evaluateCurrentStageAndMode(true), 700);
+        setTimeout(() => evaluateCurrentStageAndMode(true), 1500);
       };
 
       document.getElementById('sa-install-pwa-btn').onclick = () => {
@@ -680,13 +695,14 @@
         sessionStorage.removeItem(MANUAL_EXPAND_LOCK_KEY);
         sessionStorage.removeItem(LESSON_ACTIVE_KEY);
         sessionStorage.setItem(SCHEDULE_LOCK_KEY, '1');
-        hasTriggeredAttendanceOpen = false;
+        attendanceAutoClicksCount = 0;
+        lastAttendanceClickTime = 0;
         lastSignature = '';
         activeStudentsList = [];
         applyUiMode('minimized');
 
         const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a => {
-          if (a.closest('#sa-v29-app')) return false;
+          if (a.closest('#sa-v30-app')) return false;
           const txt = (a.innerText || '').trim();
           const href = (a.getAttribute('href') || '').toLowerCase();
           return txt === 'الجدول الدراسي' || txt.includes('الجدول الدراسي') || href.includes('schedule');
@@ -710,7 +726,7 @@
 
   function evaluateCurrentStageAndMode(forceScan) {
     try {
-      if (!document.getElementById('sa-v29-app')) buildAppUI();
+      if (!document.getElementById('sa-v30-app')) buildAppUI();
 
       const hrefLower = location.href.toLowerCase();
       const pageText = document.body ? (document.body.innerText || '') : '';
@@ -723,6 +739,7 @@
 
       const isSchedulePage = hrefLower.includes('schedule') || hrefLower.includes('timetable');
 
+      // إذا غادرنا صفحة الجدول الدراسي بعد تفعيل قفل الجدول -> فالمعلم اختار حصة!
       if (!isSchedulePage && !isLoginOrSchoolPicker && sessionStorage.getItem(SCHEDULE_LOCK_KEY) === '1' && !hrefLower.includes('home/index')) {
         sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
         sessionStorage.setItem(LESSON_ACTIVE_KEY, '1');
@@ -790,18 +807,19 @@
         }
       }
 
-      // فتح قائمة الحضور والغياب تلقائياً داخل صفحة الحصة لجلب الطلاب
-      if (foundRows.length === 0 && (!isSchedulePage || isLessonActive) && !isLoginOrSchoolPicker && activeStudentsList.length === 0) {
+      // ملاحظة جوهرية: لا نفتح زر الحضور إلا عندما يكون المعلم قد اختار الحصة فعلياً (isLessonActive && !isSchedulePage)
+      // وبذلك نضمن عدم الذهاب للتقارير بعد اختيار المدرسة أبداً!
+      if (foundRows.length === 0 && isLessonActive && !isSchedulePage && !isLoginOrSchoolPicker && activeStudentsList.length === 0) {
         const now = Date.now();
-        if (!hasTriggeredAttendanceOpen || (now - lastAttendanceTriggerTime) > 3500) {
-          const clicked = tryOpenAttendanceDrawerOrModal();
+        if (attendanceAutoClicksCount < 5 && (now - lastAttendanceClickTime) > 1200) {
+          const clicked = clickLessonAttendanceButtonSafely();
           if (clicked) {
-            hasTriggeredAttendanceOpen = true;
-            lastAttendanceTriggerTime = now;
+            attendanceAutoClicksCount++;
+            lastAttendanceClickTime = now;
             const statusEl = document.getElementById('sa-auto-status');
             if (statusEl) {
               statusEl.style.color = '#0f766e';
-              statusEl.textContent = '⏳ تم فتح قائمة الحضور، جاري قراءة أسماء الطلاب...';
+              statusEl.textContent = '⏳ تم النقر تلقائياً على زر «الحضور والتحفيز» داخل الحصة، جاري استيراد الطلاب...';
             }
           }
         }
@@ -848,7 +866,7 @@
     if (!box || activeStudentsList.length === 0) return;
 
     box.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v29-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-bottom:9px;border-radius:13px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:2px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
+      <div class="sa-v30-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-bottom:9px;border-radius:13px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:2px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
         <div style="display:flex;align-items:center;gap:12px;">
           <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:bold;">
             ${idx + 1}
@@ -864,7 +882,7 @@
       </div>
     `).join('');
 
-    box.querySelectorAll('.sa-v29-student-card').forEach(card => {
+    box.querySelectorAll('.sa-v30-student-card').forEach(card => {
       card.onclick = (e) => {
         e.stopPropagation();
         const i = Number(card.getAttribute('data-i'));
@@ -882,14 +900,14 @@
 
   function commitAttendanceToMadrasati() {
     if (activeStudentsList.length === 0) {
-      alert('الرجاء اختيار الحصة من الجدول الدراسي أو الضغط على «تحديث جلب الطلاب» أولاً.');
+      alert('الرجاء اختيار الحصة من الجدول الدراسي أولاً ليظهر الطلاب.');
       return;
     }
 
     activeStudentsList.forEach(st => setStudentState(st, st.present));
 
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V29_SAVE' }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V30_SAVE' }, '*'); } catch (e) {}
     });
 
     const docsToScan = [document];
@@ -900,7 +918,7 @@
     let saveBtn = null;
     for (const d of docsToScan) {
       saveBtn = Array.from(d.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
-        if (el.closest('#sa-v29-app')) return false;
+        if (el.closest('#sa-v30-app')) return false;
         const txt = getControlLabel(el);
         return (txt === 'حفظ' || txt.includes('حفظ الغياب') || txt.includes('حفظ ورصد') || (txt.includes('حفظ') && txt.length <= 20)) && el.offsetParent !== null;
       });
@@ -961,5 +979,5 @@
   setInterval(() => {
     buildAppUI();
     evaluateCurrentStageAndMode(false);
-  }, 700);
+  }, 600);
 })();
