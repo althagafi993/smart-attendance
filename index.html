@@ -1,81 +1,164 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>أداة التحضير الذكي - منصة مدرستي</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>أداة التحضير الذكي - منصة مدرستي | تصميم: عبد الرحمن الثقفي</title>
   <style>
-    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
-    body { margin: 0; background: #f1f5f9; color: #1e293b; padding: 20px; max-width: 600px; margin-inline: auto; }
+    body {
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      background: #f1f5f9;
+      color: #1e293b;
+      margin: 0;
+      padding: 20px;
+      line-height: 1.8;
+    }
+    .container {
+      max-width: 760px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 20px;
+      border: 2.5px solid #0d9488;
+      box-shadow: 0 15px 40px rgba(0, 0, 0, 0.08);
+      overflow: hidden;
+    }
     .header {
       background: linear-gradient(135deg, #0d9488, #0f766e);
-      color: #fff; padding: 24px; border-radius: 18px;
-      display: flex; align-items: center; gap: 16px;
-      box-shadow: 0 6px 16px rgba(13, 148, 136, 0.25);
+      color: #ffffff;
+      padding: 28px 24px;
+      text-align: center;
     }
-    .badge {
-      display: inline-block; background: rgba(255,255,255,0.2);
-      padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; margin-top: 6px;
+    .header h1 {
+      margin: 0;
+      font-size: 26px;
+    }
+    .header p {
+      margin: 8px 0 0;
+      font-size: 15px;
+      opacity: 0.95;
+    }
+    .content {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .install-cta {
+      display: block;
+      text-align: center;
+      background: linear-gradient(135deg, #0d9488, #0f766e);
+      color: #ffffff;
+      text-decoration: none;
+      font-weight: bold;
+      font-size: 19px;
+      padding: 16px;
+      border-radius: 14px;
+      box-shadow: 0 6px 20px rgba(13, 148, 136, 0.3);
     }
     .card {
-      background: #fff; border-radius: 16px; padding: 22px; margin-top: 16px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+      border-radius: 16px;
+      padding: 20px;
     }
-    .step {
-      padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0;
-      border-radius: 12px; margin-bottom: 14px;
+    .apple-card {
+      background: #f0fdfa;
+      border: 2px solid #5eead4;
     }
-    .btn {
-      display: block; width: 100%; text-align: center;
-      padding: 14px; border: none; border-radius: 12px;
-      font-size: 15px; font-weight: bold; cursor: pointer;
-      text-decoration: none; margin-top: 10px;
+    .apple-card h2 {
+      color: #0f766e;
+      margin-top: 0;
+      font-size: 20px;
     }
-    .btn-step1 { background: #1e293b; color: #fff; }
-    .btn-step2 { background: #0d9488; color: #fff; font-size: 16px; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25); }
-    .btn-madrasati { background: #0f766e; color: #fff; }
-    .note { font-size: 12px; color: #64748b; margin-top: 8px; line-height: 1.5; }
+    .badge-free {
+      display: inline-block;
+      background: #0d9488;
+      color: #fff;
+      font-size: 12.5px;
+      padding: 2px 10px;
+      border-radius: 20px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .android-card {
+      background: #f8fafc;
+      border: 2px solid #cbd5e1;
+    }
+    .android-card h2 {
+      color: #1e293b;
+      margin-top: 0;
+      font-size: 20px;
+    }
+    .store-btn {
+      display: inline-block;
+      background: #0f172a;
+      color: #ffffff;
+      text-decoration: none;
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-weight: bold;
+      font-size: 14px;
+      margin: 6px 0 10px;
+    }
+    ol {
+      padding-right: 22px;
+      margin: 8px 0 0;
+    }
+    li {
+      margin-bottom: 8px;
+    }
     .footer {
-      text-align: center; margin-top: 20px; padding: 12px;
-      background: #e2e8f0; border-radius: 12px; font-weight: bold; color: #0f766e; font-size: 13px;
+      text-align: center;
+      padding: 16px;
+      background: #f8fafc;
+      border-top: 1px solid #e2e8f0;
+      font-weight: bold;
+      color: #0f766e;
+      font-size: 14px;
     }
   </style>
 </head>
 <body>
-
-  <div class="header">
-    <svg width="48" height="48" viewBox="0 0 100 100" fill="#e2e8f0">
-      <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
-      <circle cx="23" cy="40" r="10" opacity="0.82"/><path d="M7 74c0-10 7-16 16-16 4 0 8 1 11 4-5 3-8 8-8 12H7z" opacity="0.82"/>
-      <circle cx="77" cy="40" r="10" opacity="0.82"/><path d="M93 74c0-10-7-16-16-16-4 0-8 1-11 4 5 3 8 8 8 12h19z" opacity="0.82"/>
-    </svg>
-    <div>
-      <h1 style="margin:0; font-size:21px;">أداة التحضير الذكي</h1>
-      <p style="margin:4px 0 0; font-size:13px; opacity:0.95;">حفظ الغياب بضغطة زر داخل منصة مدرستي • تنبيه الحصص • الطباعة</p>
-      <div class="badge">تصميم: عبد الرحمن الثقفي</div>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="step">
-      <strong style="color:#0f766e; font-size:15px;">1️⃣ تفعيل مشغّل الأدوات في المتصفح (مرة واحدة فقط):</strong>
-      <p style="margin:6px 0; font-size:13px; color:#475569;">أضف مشغّل الأدوات المجاني (Tampermonkey) إلى متصفحك:</p>
-      <a href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer" class="btn btn-step1">⚙️ إضافة مشغّل الأدوات للمتصفح</a>
+  <div class="container">
+    <div class="header">
+      <h1>أداة التحضير الذكي — منصة مدرستي</h1>
+      <p>تحضير جميع طلاب الفصل بضغطة واحدة وحفظ الغياب تلقائياً | تصميم: عبد الرحمن الثقفي</p>
     </div>
 
-    <div class="step">
-      <strong style="color:#0f766e; font-size:15px;">2️⃣ تثبيت «أداة التحضير الذكي» بضغطة زر:</strong>
-      <p style="margin:6px 0; font-size:13px; color:#475569;">اضغط الزر الأخضر بالأسفل لتثبيت الأداة تلقائياً:</p>
-      <a href="https://raw.githubusercontent.com/althagafi993/smart-attendance/main/smart-attendance.user.js" class="btn btn-step2">✨ تثبيت أداة التحضير الذكي الآن</a>
+    <div class="content">
+      <a class="install-cta" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
+        ⚡ اضغط هنا لتثبيت أو تحديث أداة التحضير الذكي مباشرة (الإصدار 31.0)
+      </a>
+
+      <!-- قسم خاص بأجهزة آبل مجاناً -->
+      <div class="card apple-card">
+        <h2>🍎 دليل التثبيت الخاص بأجهزة آبل (iPhone / iPad) <span class="badge-free">مجاني 100%</span></h2>
+        <p>لأن ملحق Tampermonkey مدفوع على متجر آبل، نعتمد على ملحق <b>Userscripts</b> المجاني والمفتوح المصدر رسمياً على App Store:</p>
+        <a class="store-btn" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank">
+          ⬇️ تحميل ملحق Userscripts المجاني من App Store
+        </a>
+        <ol>
+          <li>حمّل تطبيق <b>Userscripts</b> (للمطور Justin Wasack) مجاناً من الزر أعلاه.</li>
+          <li>افتح التطبيق واضغط <b>Set Userscripts Directory</b> واختر أي مجلد على جهازك أو iCloud لحفظ الإضافات.</li>
+          <li>اذهب إلى <b>إعدادات الآيفون ← Safari ← الملحقات (Extensions)</b> ثم فعّل ملحق <b>Userscripts</b>، واجعل الإذن لموقع <code>madrasati.sa</code> على <b>السماح دائماً (Always Allow)</b>.</li>
+          <li>افتح هذه الصفحة في متصفح <b>Safari</b> واضغط على الزر الأخضر الكبير في الأعلى (<b>تثبيت أداة التحضير الذكي</b>).</li>
+          <li>اضغط على أيقونة <b>Userscripts</b> في شريط عنوان Safari ثم اختر <b>Tap to Install</b> للتثبيت النهائي.</li>
+          <li>افتح <b>منصة مدرستي</b> في Safari، واضغط زر المشاركة ثم <b>إضافة إلى الصفحة الرئيسية</b> لتعمل كأيقونة تطبيق مستقل.</li>
+        </ol>
+      </div>
+
+      <!-- قسم أندرويد والكمبيوتر -->
+      <div class="card android-card">
+        <h2>🤖 دليل التثبيت لأجهزة أندرويد (Samsung / Android) والكمبيوتر</h2>
+        <ol>
+          <li>على أندرويد: افتح متصفح <b>Kiwi Browser</b> وثبّت إضافة <b>Tampermonkey</b> المجانية.</li>
+          <li>اضغط على الزر الأخضر الكبير في الأعلى (<b>تثبيت أداة التحضير الذكي</b>) ثم اضغط <b>Install / تثبيت</b>.</li>
+          <li>افتح <b>منصة مدرستي</b> واضغط النقاط الثلاث (⋮) في أعلى المتصفح ← اختر <b>الإضافة إلى الشاشة الرئيسية</b>.</li>
+        </ol>
+      </div>
     </div>
 
-    <a href="https://schools.madrasati.sa/" target="_blank" rel="noopener noreferrer" class="btn btn-madrasati">🏫 الانتقال الآمن إلى منصة مدرستي</a>
-    <div class="note">💡 ملاحظة: تأكد من فتح الرابط في متصفح <b>Edge</b> أو <b>Chrome</b> أو <b>Safari</b> مباشرة (وليس داخل متصفح تطبيق واتساب أو تيليجرام) لضمان اتصال آمن ومشفّر.</div>
+    <div class="footer">
+      أداة التحضير الذكي — تصميم وتطوير: الأستاذ / عبد الرحمن الثقفي
+    </div>
   </div>
-
-  <div class="footer">
-    ✨ أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي ✨
-  </div>
-
 </body>
 </html>
