@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      17.0
-// @description  واجهة تطبيق شبه كاملة مع إمكانية التصغير، استيراد آلي بالكامل لبيانات الحصة ورمز الفصل والطلاب وتحضيرهم بالاستثناء وحفظ الغياب في منصة مدرستي بضغطة زر + زر التثبيت على الشاشة الرئيسية للجوال. تصميم: عبد الرحمن الثقفي.
+// @version      18.0
+// @description  واجهة تطبيق ثابتة وكبيرة مع إزالة أي نافذة قديمة، تصغير تلقائي في الجدول الدراسي وتكبير تلقائي داخل الحصة مع استيراد الطلاب وتحضيرهم بالاستثناء وحفظ الغياب في منصة مدرستي. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @allFrames    true
@@ -18,8 +18,8 @@
   // 1. وكيل الإطارات الفرعية (iframes): يلتقط الطلاب وينفذ نقرات الحضور والحفظ
   // =========================================================================
   if (!IS_TOP) {
-    if (window.saFrameAgentV17) return;
-    window.saFrameAgentV17 = true;
+    if (window.saFrameAgentV18) return;
+    window.saFrameAgentV18 = true;
 
     function scanFrameStudents() {
       const rows = Array.from(document.querySelectorAll('table tbody tr, table tr, .row')).filter(r => {
@@ -36,13 +36,13 @@
       });
 
       if (list.length > 0) {
-        window.top.postMessage({ type: 'SA_V17_STUDENTS', students: list }, '*');
+        window.top.postMessage({ type: 'SA_V18_STUDENTS', students: list }, '*');
       }
     }
 
     window.addEventListener('message', (ev) => {
       if (!ev.data || typeof ev.data !== 'object') return;
-      if (ev.data.type === 'SA_V17_SET_STATE') {
+      if (ev.data.type === 'SA_V18_SET_STATE') {
         const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
         if (row) {
           const targetWord = ev.data.present ? 'حاضر' : 'غائب';
@@ -51,7 +51,7 @@
           if (btn) btn.click();
           row.style.backgroundColor = ev.data.present ? '#ecfdf5' : '#fef2f2';
         }
-      } else if (ev.data.type === 'SA_V17_SAVE') {
+      } else if (ev.data.type === 'SA_V18_SAVE') {
         const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
           const t = (el.innerText || el.value || '').trim();
           return (t === 'حفظ' || t.includes('حفظ الغياب') || t.includes('حفظ ورصد') || (t.includes('حفظ') && t.length <= 20)) && el.offsetParent !== null;
@@ -65,15 +65,16 @@
   }
 
   // =========================================================================
-  // 2. واجهة التطبيق الرئيسية في الصفحة العليا
+  // 2. واجهة التطبيق الرئيسية في الصفحة العليا (مع منع الازدواجية وثبات الحجم)
   // =========================================================================
-  if (window.smartAttendanceV17) return;
-  window.smartAttendanceV17 = true;
+  if (window.smartAttendanceV18) return;
+  window.smartAttendanceV18 = true;
 
   let activeStudentsList = []; // [{ name, present, presentBtn, absentBtn, rowEl, fromFrame, frameIdx }]
   let lastSignature = '';
   let autoClickedAttendanceBtn = false;
   let isMinimized = false;
+  let lastRouteType = ''; // 'schedule' | 'lesson' | 'home'
 
   const ALL_SAUDI_SUBJECTS = [
     "الرياضيات", "الرياضيات 1", "الرياضيات 2", "الرياضيات 3",
@@ -86,7 +87,24 @@
     "التفكير الناقد", "المعرفة المالية", "إدارة الأعمال", "المبادئ القانونية", "اللياقة والثقافة الصحية"
   ];
 
-  // استخراج اسم الطالب النظيف
+  // دالة إزالة أي واجهة قديمة متراكمة من إصدارات سابقة
+  function purgeLegacyOverlays() {
+    const legacyIds = ['sa-v11-box', 'sa-v12-box', 'sa-v13-box', 'sa-v14-box', 'sa-v15-box', 'sa-v16-box', 'sa-v17-app'];
+    legacyIds.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.remove();
+    });
+
+    // إزالة أي نافذة عائمة قديمة تحتوي على نصوص الإصدارات السابقة
+    Array.from(document.querySelectorAll('div')).forEach(div => {
+      if (div.id === 'sa-v18-app' || div.closest('#sa-v18-app')) return;
+      const st = window.getComputedStyle(div);
+      if (st.position === 'fixed' && (div.innerText || '').includes('أداة التحضير الذكي')) {
+        div.remove();
+      }
+    });
+  }
+
   function extractCleanName(row) {
     const cells = row.tagName === 'TR' ? Array.from(row.querySelectorAll('td')) : [row];
     const blacklist = [
@@ -110,7 +128,6 @@
     return null;
   }
 
-  // قراءة بيانات الحصة والمرحلة والمادة ورمز الفصل مباشرة من الصفحة المفتوحة
   function readLiveLessonFromPage() {
     const visibleText = document.body.innerText || '';
     const lines = visibleText.split('\n').map(l => l.trim()).filter(Boolean);
@@ -153,9 +170,8 @@
     };
   }
 
-  // استقبال الطلاب من الإطار الفرعي
   window.addEventListener('message', (ev) => {
-    if (ev.data && ev.data.type === 'SA_V17_STUDENTS' && Array.isArray(ev.data.students)) {
+    if (ev.data && ev.data.type === 'SA_V18_STUDENTS' && Array.isArray(ev.data.students)) {
       const incoming = ev.data.students;
       const sig = incoming.map(s => s.name).join('|');
       if (sig === lastSignature) return;
@@ -178,17 +194,48 @@
 
   function broadcastFrameState(idx, present) {
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V17_SET_STATE', idx, present }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V18_SET_STATE', idx, present }, '*'); } catch (e) {}
     });
   }
 
-  // بناء واجهة التطبيق شبه الكاملة مع إمكانية التصغير
+  // التحكم الصريح في وضع النافذة (كبيرة أو مصغّرة) دون اهتزاز
+  function setWindowMinimized(minimize) {
+    const app = document.getElementById('sa-v18-app');
+    const body = document.getElementById('sa-v18-body');
+    const btn = document.getElementById('sa-min-toggle-btn');
+    if (!app || !body || !btn) return;
+
+    isMinimized = Boolean(minimize);
+    if (isMinimized) {
+      body.style.display = 'none';
+      app.style.top = 'auto';
+      app.style.left = '14px';
+      app.style.bottom = '14px';
+      app.style.transform = 'none';
+      app.style.width = '310px';
+      app.style.height = 'auto';
+      btn.textContent = '⛶';
+      btn.title = 'تكبير النافذة الكبرى';
+    } else {
+      body.style.display = 'flex';
+      app.style.top = '50%';
+      app.style.left = '50%';
+      app.style.bottom = 'auto';
+      app.style.transform = 'translate(-50%, -50%)';
+      app.style.width = 'min(94vw, 880px)';
+      app.style.height = '90vh';
+      btn.textContent = '—';
+      btn.title = 'تصغير النافذة';
+    }
+  }
+
   function buildAppUI() {
-    if (document.getElementById('sa-v17-app')) return;
+    purgeLegacyOverlays();
+    if (document.getElementById('sa-v18-app')) return;
     if (location.pathname.toLowerCase().includes('login') || location.pathname.toLowerCase().includes('signin')) return;
 
     const app = document.createElement('div');
-    app.id = 'sa-v17-app';
+    app.id = 'sa-v18-app';
     app.style.cssText = `
       position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
       z-index: 999999; width: min(94vw, 880px); height: 90vh;
@@ -196,7 +243,6 @@
       box-shadow: 0 20px 55px rgba(0, 0, 0, 0.35);
       font-family: 'Segoe UI', Tahoma, sans-serif; direction: rtl;
       display: flex; flex-direction: column; overflow: hidden;
-      transition: all 0.25s ease;
     `;
 
     app.innerHTML = `
@@ -211,7 +257,7 @@
             </svg>
           </div>
           <div>
-            <div style="font-weight:bold;font-size:18px;letter-spacing:0.2px;">أداة التحضير الذكي</div>
+            <div style="font-weight:bold;font-size:18px;">أداة التحضير الذكي</div>
             <div style="font-size:12px;opacity:0.92;">تصميم: عبد الرحمن الثقفي</div>
           </div>
         </div>
@@ -220,16 +266,15 @@
           <button id="sa-install-pwa-btn" type="button" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.45);padding:7px 12px;border-radius:10px;font-size:12px;font-weight:bold;cursor:pointer;">
             📲 إضافة للشاشة الرئيسية
           </button>
-          <button id="sa-min-toggle-btn" type="button" title="تصغير لإظهار صفحة مدرستي بالخلفية" style="background:#ffffff;color:#0f766e;border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+          <button id="sa-min-toggle-btn" type="button" title="تصغير النافذة" style="background:#ffffff;color:#0f766e;border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;">
             —
           </button>
         </div>
       </div>
 
       <!-- جسم التطبيق الرئيسي -->
-      <div id="sa-v17-body" style="padding:16px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
+      <div id="sa-v18-body" style="padding:16px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
         
-        <!-- شريط التنقل للجدول الدراسي -->
         <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:14px;border-radius:12px;font-weight:bold;font-size:16px;cursor:pointer;box-shadow:0 4px 14px rgba(15,118,110,0.28);">
           📅 فتح الجدول الدراسي والذهاب للحصة
         </button>
@@ -256,12 +301,12 @@
           </div>
 
           <div id="sa-auto-status" style="margin-top:10px;text-align:center;font-size:13px;font-weight:bold;color:#065f46;">
-            اختر المدرسة ثم افتح الجدول الدراسي واختر الحصة؛ وسيظهر الطلاب هنا آلياً.
+            اختر المدرسة ثم اضغط «فتح الجدول الدراسي والذهاب للحصة»؛ وسيتم استيراد الطلاب وتحقيق التحضير آلياً.
           </div>
         </div>
 
-        <!-- لوحة إحصاء الحضور والغياب المباشرة -->
-        <div id="sa-stats-bar" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <!-- إحصاء الحضور والغياب -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
           <div style="background:#ecfdf5;border:1.5px solid #6ee7b7;color:#065f46;padding:10px;border-radius:12px;text-align:center;font-size:15px;font-weight:bold;">
             ✅ الحاضرون: <span id="sa-present-num">0</span>
           </div>
@@ -270,21 +315,21 @@
           </div>
         </div>
 
-        <!-- قائمة طلاب الحصة (كبيرة وواضحة وسهلة اللمس) -->
+        <!-- قائمة طلاب الحصة -->
         <div id="sa-students-list-box" style="flex:1;min-height:220px;overflow-y:auto;background:#ffffff;border:1.5px solid #cbd5e1;border-radius:14px;padding:10px;">
           <div style="text-align:center;color:#64748b;padding:35px 15px;font-size:15px;line-height:1.8;">
             بمجرد الضغط على الحصة في الجدول الدراسي:<br>
-            ستُستورد أسماء الطلاب تلقائياً ويُوضع أمامهم علامة (<b>✅ حاضر</b>)؛<br>
+            ستظهر النافذة الكبرى تلقائياً وبها أسماء الطلاب وعلامة (<b>✅ حاضر</b>)؛<br>
             فقط أزل علامة الصح من بجانب الطالب الغائب ثم اضغط زر الحفظ بالأسفل.
           </div>
         </div>
 
-        <!-- زر الحفظ المباشر في منصة مدرستي -->
+        <!-- زر الحفظ المباشر -->
         <button id="sa-save-madrasati-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:15px;border-radius:12px;font-weight:bold;font-size:16px;cursor:pointer;box-shadow:0 6px 16px rgba(13,148,136,0.3);">
           💾 حفظ الغياب في منصة مدرستي الآن
         </button>
 
-        <!-- شريط الطباعة السفلية -->
+        <!-- أزرار الطباعة -->
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
           <button id="sa-pr-all" type="button" style="background:#ffffff;border:1.5px solid #cbd5e1;color:#1e293b;padding:9px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">🖨️ الكشف كاملاً</button>
           <button id="sa-pr-pres" type="button" style="background:#ecfdf5;border:1.5px solid #a7f3d0;color:#065f46;padding:9px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">✅ الحاضرون فقط</button>
@@ -295,36 +340,12 @@
 
     document.body.appendChild(app);
 
-    // زر التصغير والتكبير (لإظهار صفحة مدرستي بالخلفية عند الحاجة)
-    document.getElementById('sa-min-toggle-btn').onclick = () => {
-      const body = document.getElementById('sa-v17-body');
-      const btn = document.getElementById('sa-min-toggle-btn');
-      isMinimized = !isMinimized;
-
-      if (isMinimized) {
-        body.style.display = 'none';
-        app.style.top = 'auto';
-        app.style.left = '14px';
-        app.style.bottom = '14px';
-        app.style.transform = 'none';
-        app.style.width = '300px';
-        app.style.height = 'auto';
-        btn.textContent = '⛶';
-        btn.title = 'تكبير واجهة التطبيق';
-      } else {
-        body.style.display = 'flex';
-        app.style.top = '50%';
-        app.style.left = '50%';
-        app.style.bottom = 'auto';
-        app.style.transform = 'translate(-50%, -50%)';
-        app.style.width = 'min(94vw, 880px)';
-        app.style.height = '90vh';
-        btn.textContent = '—';
-        btn.title = 'تصغير لإظهار صفحة مدرستي بالخلفية';
-      }
+    // زر التصغير والتكبير اليدوي (ثابت لا يُعكس تلقائياً)
+    document.getElementById('sa-min-toggle-btn').onclick = (e) => {
+      e.stopPropagation();
+      setWindowMinimized(!isMinimized);
     };
 
-    // زر إضافة إلى الشاشة الرئيسية للجوال
     document.getElementById('sa-install-pwa-btn').onclick = () => {
       alert(
         'لإضافة أداة التحضير الذكي إلى الشاشة الرئيسية في جوالك كتطبيق مستقل:\n\n' +
@@ -334,6 +355,7 @@
     };
 
     document.getElementById('sa-go-schedule-btn').onclick = () => {
+      setWindowMinimized(true);
       const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a =>
         (a.innerText || '').includes('الجدول الدراسي') ||
         (a.getAttribute('href') || '').toLowerCase().includes('teacherschedule') ||
@@ -354,226 +376,10 @@
     document.getElementById('sa-pr-abs').onclick = () => printSheet('absent');
   }
 
-  // الفحص الآلي المستمر: يفتح "الحضور والتحفيز" ويستورد الطلاب تلقائياً دون تدخل المعلم
-  function runZeroTouchAutomation() {
-    // 1) في صفحة الجدول الدراسي نفسه: نصغّر الواجهة تلقائياً حتى يختار المعلم الحصة بوضوح، وبمجرد دخوله للحصة تتكبر الواجهة وتعرض الطلاب!
-    const isSchedulePage = location.href.toLowerCase().includes('teacherschedule') || location.href.toLowerCase().includes('schoolschedule');
-    if (isSchedulePage && !isMinimized && activeStudentsList.length === 0) {
-      document.getElementById('sa-min-toggle-btn')?.click();
-      return;
-    }
+  // الفحص المستقر للصفحة دون تغيير حالة التصغير/التكبير إلا عند تغيّر المسار الفعلي
+  function runStableAutomation() {
+    purgeLegacyOverlays();
 
-    // 2) إذا دخلنا لصفحة الحصة وكانت مصغرة، نعيد تكبيرها كواجهة تطبيق كاملة
-    if (!isSchedulePage && isMinimized && activeStudentsList.length === 0) {
-      document.getElementById('sa-min-toggle-btn')?.click();
-    }
-
-    // 3) تحديث بطاقة بيانات الحصة من الصفحة المفتوحة حالياً
-    const meta = readLiveLessonFromPage();
-    if (document.getElementById('sa-disp-period')) {
-      document.getElementById('sa-disp-period').textContent = meta.periodName;
-      document.getElementById('sa-disp-subject').textContent = `${meta.stage} • ${meta.subject}`;
-      document.getElementById('sa-disp-section').textContent = meta.gradeName ? `${meta.gradeName} (${meta.sectionCode})` : `فصل (${meta.sectionCode})`;
-    }
-
-    // 4) الضغط التلقائي على زر "الحضور والتحفيز" داخل صفحة الحصة ليظهر جدول الطلاب فوراً
-    if (!autoClickedAttendanceBtn) {
-      const openBtn = Array.from(document.querySelectorAll('button, a')).find(el => {
-        if (el.closest('#sa-v17-app')) return false;
-        const txt = (el.innerText || '').trim();
-        return (txt.includes('الحضور والتحفيز') || txt.includes('رصد الغياب')) && el.offsetParent !== null;
-      });
-      if (openBtn) {
-        autoClickedAttendanceBtn = true;
-        openBtn.click();
-      }
-    }
-
-    // 5) استخراج الطلاب من الصفحة الرئيسية أو أي إطار فرعي (same-origin iframe)
-    const docsToScan = [document];
-    document.querySelectorAll('iframe').forEach(f => {
-      try { if (f.contentDocument && f.contentDocument.body) docsToScan.push(f.contentDocument); } catch (e) {}
-    });
-
-    let foundRows = [];
-    for (const d of docsToScan) {
-      const candidateRows = Array.from(d.querySelectorAll('table tbody tr, table tr, .row, .list-group-item')).filter(el => {
-        if (el.closest('#sa-v17-app')) return false;
-        const btns = Array.from(el.querySelectorAll('button, a, input[type="radio"]'));
-        return btns.some(b => (b.innerText || b.value || '').trim() === 'حاضر') &&
-               btns.some(b => (b.innerText || b.value || '').trim() === 'غائب');
-      });
-
-      for (const row of candidateRows) {
-        const cleanName = extractCleanName(row);
-        if (!cleanName) continue;
-
-        const controls = Array.from(row.querySelectorAll('button, a, input[type="radio"]'));
-        const presentBtn = controls.find(c => (c.innerText || c.value || '').trim() === 'حاضر');
-        const absentBtn = controls.find(c => (c.innerText || c.value || '').trim() === 'غائب');
-
-        if (!foundRows.some(item => item.name === cleanName)) {
-          foundRows.push({
-            name: cleanName,
-            present: true,
-            fromFrame: false,
-            presentBtn: presentBtn || null,
-            absentBtn: absentBtn || null,
-            rowEl: row
-          });
-        }
-      }
-    }
-
-    if (foundRows.length >= 1) {
-      const sig = foundRows.map(r => r.name).join('|');
-      if (sig === lastSignature) return;
-      lastSignature = sig;
-
-      foundRows.forEach(st => {
-        if (st.rowEl) st.rowEl.style.backgroundColor = '#ecfdf5';
-        if (st.presentBtn) st.presentBtn.click();
-      });
-
-      populateStudentsAutomatically(foundRows);
-    }
-  }
-
-  function populateStudentsAutomatically(studentsArray) {
-    activeStudentsList = studentsArray;
-    if (document.getElementById('sa-disp-count')) {
-      document.getElementById('sa-disp-count').textContent = `${activeStudentsList.length} طالب`;
-    }
-    const statusEl = document.getElementById('sa-auto-status');
-    if (statusEl) {
-      statusEl.style.color = '#065f46';
-      statusEl.textContent = `✅ تم استيراد (${activeStudentsList.length}) طالب وتحضيرهم آلياً — استبعد الغائب فقط ثم اضغط حفظ`;
-    }
-    renderStudentsCards();
-  }
-
-  function setStudentState(stObj, isPresent) {
-    if (stObj.fromFrame) {
-      broadcastFrameState(stObj.frameIdx, isPresent);
-      return;
-    }
-    if (stObj.rowEl) stObj.rowEl.style.backgroundColor = isPresent ? '#ecfdf5' : '#fef2f2';
-    if (isPresent && stObj.presentBtn) stObj.presentBtn.click();
-    if (!isPresent && stObj.absentBtn) stObj.absentBtn.click();
-  }
-
-  function renderStudentsCards() {
-    const box = document.getElementById('sa-students-list-box');
-    if (!box || activeStudentsList.length === 0) return;
-
-    box.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v17-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:12px 14px;margin-bottom:8px;border-radius:11px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1.5px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;transition:background 0.15s;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:bold;">
-            ${idx + 1}
-          </span>
-          <span style="font-size:16px;font-weight:bold;color:#1e293b;">${st.name}</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:13px;font-weight:bold;color:${st.present ? '#065f46' : '#991b1b'};">
-            ${st.present ? 'حاضر' : 'غائب'}
-          </span>
-          <input type="checkbox" ${st.present ? 'checked' : ''} style="width:24px;height:24px;accent-color:#0d9488;cursor:pointer;">
-        </div>
-      </div>
-    `).join('');
-
-    box.querySelectorAll('.sa-v17-student-card').forEach(card => {
-      card.onclick = () => {
-        const i = Number(card.getAttribute('data-i'));
-        activeStudentsList[i].present = !activeStudentsList[i].present;
-        setStudentState(activeStudentsList[i], activeStudentsList[i].present);
-        renderStudentsCards();
-      };
-    });
-
-    const p = activeStudentsList.filter(s => s.present).length;
-    const a = activeStudentsList.length - p;
-    document.getElementById('sa-present-num').textContent = p;
-    document.getElementById('sa-absent-num').textContent = a;
-  }
-
-  function commitAttendanceToMadrasati() {
-    if (activeStudentsList.length === 0) {
-      alert('الرجاء اختيار الحصة من الجدول الدراسي أولاً ليظهر الطلاب.');
-      return;
-    }
-
-    activeStudentsList.forEach(st => setStudentState(st, st.present));
-
-    document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V17_SAVE' }, '*'); } catch (e) {}
-    });
-
-    const docsToScan = [document];
-    document.querySelectorAll('iframe').forEach(f => {
-      try { if (f.contentDocument && f.contentDocument.body) docsToScan.push(f.contentDocument); } catch (e) {}
-    });
-
-    let saveBtn = null;
-    for (const d of docsToScan) {
-      saveBtn = Array.from(d.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
-        if (el.closest('#sa-v17-app')) return false;
-        const txt = (el.innerText || el.value || '').trim();
-        return (txt === 'حفظ' || txt.includes('حفظ الغياب') || txt.includes('حفظ ورصد') || (txt.includes('حفظ') && txt.length <= 20)) && el.offsetParent !== null;
-      });
-      if (saveBtn) break;
-    }
-
-    if (saveBtn) {
-      const statusEl = document.getElementById('sa-auto-status');
-      if (statusEl) {
-        statusEl.style.color = '#065f46';
-        statusEl.textContent = '⏳ جاري حفظ الغياب رسمياً في منصة مدرستي...';
-      }
-      setTimeout(() => saveBtn.click(), 250);
-    } else {
-      alert('تم ضبط حالات الحضور والغياب لجميع الطلاب بنجاح!');
-    }
-  }
-
-  function printSheet(mode) {
-    if (activeStudentsList.length === 0) return alert('لا توجد قائمة طلاب للطباعة حالياً.');
-    const titles = { all: 'كشف الحضور والغياب الكامل', present: 'كشف الطلاب الحاضرين فقط', absent: 'كشف الطلاب الغائبين فقط' };
-    const filtered = activeStudentsList.filter(s => mode === 'present' ? s.present : mode === 'absent' ? !s.present : true);
-    const period = document.getElementById('sa-disp-period')?.textContent || '';
-    const subj = document.getElementById('sa-disp-subject')?.textContent || '';
-    const section = document.getElementById('sa-disp-section')?.textContent || '';
-    const today = new Date().toLocaleDateString('ar-SA');
-
-    const w = window.open('', '_blank', 'width=850,height=650');
-    w.document.write(`
-      <html lang="ar" dir="rtl">
-      <head><title>${titles[mode]}</title>
-      <style>
-        body{font-family:Tahoma,sans-serif;padding:24px;} h2{text-align:center;color:#0f766e;margin-bottom:8px;}
-        .info{text-align:center;font-size:14px;color:#1e293b;margin-bottom:16px;background:#f8fafc;padding:10px;border:1px solid #cbd5e1;border-radius:8px;}
-        table{width:100%;border-collapse:collapse;} th,td{border:1px solid #cbd5e1;padding:9px;text-align:right;font-size:14px;}
-        th{background:#0f766e;color:#fff;} .sig{margin-top:24px;text-align:center;font-weight:bold;color:#0f766e;font-size:13px;}
-      </style></head>
-      <body>
-        <h2>${titles[mode]}</h2>
-        <div class="info">
-          <b>${period}</b>  |  <b>${subj}</b>  |  <b>${section}</b><br>
-          التاريخ: ${today}  |  العدد: (${filtered.length}) طالب
-        </div>
-        <table><thead><tr><th style="width:50px;">م</th><th>اسم الطالب</th><th style="width:120px;">الحالة</th></tr></thead>
-        <tbody>${filtered.map((s, i) => `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.present ? 'حاضر' : 'غائب'}</td></tr>`).join('')}</tbody></table>
-        <div class="sig">أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي</div>
-        <script>window.onload=function(){window.print();};<\/script>
-      </body></html>
-    `);
-    w.document.close();
-  }
-
-  window.addEventListener('load', buildAppUI);
-  setInterval(() => {
-    buildAppUI();
-    runZeroTouchAutomation();
-  }, 1100);
-})();
+    const hrefLower = location.href.toLowerCase();
+    const isSchedulePage = hrefLower.includes('teacherschedule') || hrefLower.includes('schoolschedule');
+    const isLessonPage = !isSchedulePage
