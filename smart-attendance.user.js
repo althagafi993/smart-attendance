@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      7.0
-// @description  استيراد آلي للفصول والطلاب والمواد من منصة مدرستي، وتحضير الطلاب بالاستثناء وحفظ الغياب بضغطة زر. تصميم: عبد الرحمن الثقفي.
+// @version      8.0
+// @description  التقاط تلقائي للجدول الدراسي وقوائم الطلاب من سجلات المتابعة ورصد الغياب وحفظ الحضور بضغطة زر. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://schools.madrasati.sa/*
 // @grant        none
@@ -11,15 +11,14 @@
 (function () {
   'use strict';
 
-  if (window.smartAttendanceV7) return;
-  window.smartAttendanceV7 = true;
+  if (window.smartAttendanceV8) return;
+  window.smartAttendanceV8 = true;
 
-  // قاعدة بيانات محلية داخل متصفح المعلم لحفظ الفصول والطلاب المسحوبين من مدرستي
-  const STORAGE_KEY = 'madrasati_smart_db_v7';
-  let smartDB = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"classes":{},"lastSync":""}');
-  let livePageRows = []; // صفوف الطلاب في صفحة الحصة المفتوحة حالياً
+  const STORAGE_KEY = 'madrasati_smart_db_v8';
+  let smartDB = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"classes":{},"schedule":[],"lastSync":""}');
+  let livePageRows = [];
+  let activeStudentsList = [];
 
-  // قائمة مواد المتوسط والثانوي المعتمدة للاختيار السريع
   const SAUDI_SUBJECTS = [
     "القرآن الكريم وتفسيره", "الدراسات الإسلامية", "لغتي الخالدة", "الكفايات اللغوية",
     "الرياضيات", "العلوم", "الفيزياء", "الكيمياء", "الأحياء", "علم البيئة",
@@ -69,23 +68,23 @@
     setTimeout(() => el.remove(), 12000);
   }
 
-  // 2. بناء النافذة العائمة المتجاوبة (تعمل على الكمبيوتر والجوال معاً)
+  // 2. بناء النافذة العائمة المتجاوبة
   function buildFloatingUI() {
-    if (document.getElementById('sa-v7-box')) return;
+    if (document.getElementById('sa-v8-box')) return;
     if (location.pathname.toLowerCase().includes('login') || location.pathname.toLowerCase().includes('signin')) return;
 
     const box = document.createElement('div');
-    box.id = 'sa-v7-box';
+    box.id = 'sa-v8-box';
     box.style.cssText = `
       position: fixed; bottom: 72px; left: 12px; z-index: 999999;
       background: #ffffff; border: 2px solid #0d9488; border-radius: 16px;
       box-shadow: 0 12px 32px rgba(0,0,0,0.26); font-family: 'Segoe UI', Tahoma, sans-serif;
-      width: min(355px, 92vw); max-height: 80vh; display: flex; flex-direction: column;
+      width: min(360px, 92vw); max-height: 82vh; display: flex; flex-direction: column;
       direction: rtl; overflow: hidden;
     `;
 
     box.innerHTML = `
-      <div id="sa-v7-head" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;">
+      <div id="sa-v8-head" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;">
         <div style="display:flex;align-items:center;gap:9px;">
           <svg width="28" height="28" viewBox="0 0 100 100" fill="#e2e8f0">
             <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
@@ -97,25 +96,22 @@
             <div style="font-size:10px;opacity:0.9;">تصميم: عبد الرحمن الثقفي</div>
           </div>
         </div>
-        <span id="sa-v7-toggle" style="font-weight:bold;font-size:18px;padding:0 6px;">—</span>
+        <span id="sa-v8-toggle" style="font-weight:bold;font-size:18px;padding:0 6px;">—</span>
       </div>
 
-      <div id="sa-v7-body" style="padding:11px;overflow-y:auto;flex:1;font-size:12px;">
-        <!-- شريط المزامنة التلقائية لبيانات المعلم -->
+      <div id="sa-v8-body" style="padding:11px;overflow-y:auto;flex:1;font-size:12px;">
+        <!-- شريط الالتقاط الفوري للجدول والطلاب من الصفحة المفتوحة -->
         <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:8px;margin-bottom:8px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <span style="font-weight:bold;color:#0f766e;">🔄 استيراد بيانات المعلم:</span>
-            <button id="sa-sync-all-btn" type="button" style="background:#0d9488;color:#fff;border:none;padding:5px 10px;border-radius:7px;font-weight:bold;font-size:11px;cursor:pointer;">
-              سحب الفصول والطلاب
-            </button>
-          </div>
-          <div id="sa-sync-msg" style="color:#475569;font-size:11px;margin-top:4px;">
-            ${smartDB.lastSync ? `آخر مزامنة: ${smartDB.lastSync}` : 'اضغط لسحب فصولك وطلابك من مدرستي تلقائياً'}
+          <button id="sa-grab-now-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:8px;border-radius:8px;font-weight:bold;font-size:12px;cursor:pointer;">
+            📥 التقط الطلاب / الجدول من هذه الصفحة الآن
+          </button>
+          <div id="sa-sync-msg" style="color:#065f46;font-size:11px;margin-top:5px;text-align:center;font-weight:bold;">
+            ${smartDB.lastSync ? `آخر تحديث: ${smartDB.lastSync} (${Object.keys(smartDB.classes).length} فصل)` : 'جاهز لالتقاط الطلاب تلقائياً من أي سجل أو حصة'}
           </div>
         </div>
 
-        <!-- اختيار المرحلة والمادة والفصل -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        <!-- اختيار المرحلة والمادة -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px;">
           <div>
             <label style="color:#64748b;font-size:11px;font-weight:bold;">المرحلة:</label>
             <select id="sa-stage-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;margin-top:2px;">
@@ -131,8 +127,9 @@
           </div>
         </div>
 
+        <!-- اختيار الفصل المسحوب -->
         <div style="margin-bottom:8px;">
-          <label style="color:#64748b;font-size:11px;font-weight:bold;">الفصل الدراسي / الحصة:</label>
+          <label style="color:#64748b;font-size:11px;font-weight:bold;">الفصل الدراسي المحفوظ:</label>
           <select id="sa-class-sel" style="width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;margin-top:2px;"></select>
         </div>
 
@@ -144,12 +141,12 @@
         <!-- قائمة الطلاب -->
         <div id="sa-students-area" style="max-height:200px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:9px;padding:6px;margin-bottom:9px;background:#fff;">
           <div style="text-align:center;color:#64748b;padding:12px;">
-            اختر فصلاً من الأعلى أو افتح صفحة <b>رصد الغياب</b> للحصة وستظهر الأسماء هنا فوراً.
+            افتح <b>سجلات متابعة الفصول</b> أو <b>رصد الغياب</b> وسيتم سحب أسماء الطلاب تلقائياً.
           </div>
         </div>
 
         <!-- زر الحفظ الرسمي في مدرستي -->
-        <button id="sa-commit-madrasati" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:10px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;margin-bottom:7px;">
+        <button id="sa-commit-madrasati" type="button" style="width:100%;background:#0f766e;color:#fff;border:none;padding:10px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;margin-bottom:7px;">
           💾 حفظ الغياب في منصة مدرستي الآن
         </button>
 
@@ -166,16 +163,15 @@
 
     document.body.appendChild(box);
 
-    // تصغير/تكبير
-    document.getElementById('sa-v7-head').onclick = () => {
-      const b = document.getElementById('sa-v7-body');
-      const t = document.getElementById('sa-v7-toggle');
+    document.getElementById('sa-v8-head').onclick = () => {
+      const b = document.getElementById('sa-v8-body');
+      const t = document.getElementById('sa-v8-toggle');
       const hide = b.style.display !== 'none';
       b.style.display = hide ? 'none' : 'block';
       t.textContent = hide ? '+' : '—';
     };
 
-    document.getElementById('sa-sync-all-btn').onclick = autoCrawlMadrasatiData;
+    document.getElementById('sa-grab-now-btn').onclick = () => smartExtractFromCurrentScreen(true);
     document.getElementById('sa-class-sel').onchange = renderSelectedClassStudents;
     document.getElementById('sa-commit-madrasati').onclick = commitAttendanceToMadrasati;
     document.getElementById('sa-pr-all').onclick = () => printSheet('all');
@@ -183,96 +179,77 @@
     document.getElementById('sa-pr-abs').onclick = () => printSheet('absent');
 
     refreshClassDropdown();
-    scanCurrentPageForStudents();
+    smartExtractFromCurrentScreen(false);
   }
 
-  // 3. الزاحف الذكي لاستخراج الفصول والطلاب من صفحات منصة مدرستي في الخلفية
-  async function autoCrawlMadrasatiData() {
+  // 3. المحرك الذكي لاستخراج أسماء الطلاب من أي جدول (سجلات متابعة الفصول أو رصد الغياب)
+  function smartExtractFromCurrentScreen(isManualClick) {
     const msgEl = document.getElementById('sa-sync-msg');
-    msgEl.style.color = '#0f766e';
-    msgEl.textContent = '⏳ جاري استكشاف فصولك وطلابك من مدرستي...';
+    const allTables = Array.from(document.querySelectorAll('table'));
+    let bestStudentList = [];
+    let matchedRows = [];
 
-    try {
-      // البحث عن روابط الفصول والطلاب والجدول في الصفحة الحالية والقائمة الجانبية
-      const candidateLinks = Array.from(document.querySelectorAll('a[href]')).filter(a => {
-        const h = (a.getAttribute('href') || '').toLowerCase();
-        const t = a.innerText || '';
-        return h.includes('student') || h.includes('class') || h.includes('follow') || h.includes('schedule') ||
-               t.includes('متابعة الفصول') || t.includes('الطلاب') || t.includes('الجدول');
-      });
+    for (const tbl of allTables) {
+      const rows = Array.from(tbl.querySelectorAll('tbody tr, tr')).filter(tr => tr.querySelectorAll('td').length >= 2);
+      const tempStudents = [];
+      const tempRows = [];
 
-      const visited = new Set();
-      let foundClassesCount = 0;
-
-      for (const link of candidateLinks.slice(0, 6)) {
-        const url = link.href;
-        if (!url || visited.has(url) || !url.includes('schools.madrasati.sa')) continue;
-        visited.add(url);
-
-        const res = await fetch(url, { credentials: 'include' });
-        const html = await res.text();
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-
-        // استخراج أسماء الطلاب من أي جدول أو قائمة داخل الصفحة المسحوبة
-        const tables = Array.from(doc.querySelectorAll('table'));
-        tables.forEach((tbl, idx) => {
-          const names = Array.from(tbl.querySelectorAll('tbody tr')).map(tr => {
-            const cells = Array.from(tr.querySelectorAll('td'));
-            return cells.map(c => c.innerText.trim()).find(txt => txt.split(' ').length >= 3 && !/\d{5,}/.test(txt));
-          }).filter(Boolean);
-
-          if (names.length >= 3) {
-            const title = (doc.querySelector('h1, h2, h3, .card-title')?.innerText || link.innerText || `فصل ${idx + 1}`).trim().replace(/\s+/g, ' ');
-            smartDB.classes[title] = [...new Set(names)];
-            foundClassesCount++;
-          }
+      rows.forEach(tr => {
+        const cells = Array.from(tr.querySelectorAll('td'));
+        // البحث عن الخلية التي تحتوي على اسم الطالب (كلمتين فأكثر ولا تحتوي أرقام هوية أو كلمات أزرار)
+        const nameCell = cells.map(c => c.innerText.trim().replace(/\s+/g, ' ')).find(txt => {
+          const words = txt.split(' ').filter(Boolean);
+          const isArabicOrName = /^[\u0600-\u06FFa-zA-Z\s]+$/.test(txt);
+          const notHeader = !['اسم الطالب', 'م', 'الرقم', 'الحالة', 'حاضر', 'غائب', 'متأخر', 'الإجراءات'].includes(txt);
+          return words.length >= 2 && words.length <= 6 && txt.length >= 6 && isArabicOrName && notHeader;
         });
-      }
 
-      if (foundClassesCount > 0) {
-        smartDB.lastSync = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(smartDB));
-        refreshClassDropdown();
-        msgEl.textContent = `✅ تم استيراد (${Object.keys(smartDB.classes).length}) فصل وقوائم الطلاب بنجاح!`;
-      } else {
-        msgEl.style.color = '#b45309';
-        msgEl.textContent = 'افتح "سجلات متابعة الفصول" أو "رصد الغياب" وسيتم حفظ الفصول تلقائياً.';
-      }
-    } catch (e) {
-      msgEl.style.color = '#dc2626';
-      msgEl.textContent = '⚠️ افتح صفحة الحصة أو سجلات المتابعة لقراءة الأسماء مباشرة.';
-    }
-  }
-
-  // 4. التقاط الطلاب تلقائياً من الصفحة المفتوحة حالياً (رصد الغياب / سجل المتابعة / الحصة)
-  let activeStudentsList = [];
-
-  function scanCurrentPageForStudents() {
-    // البحث عن صفوف تحتوي على خيارات حضور/غياب أو أسماء طلاب رباعية
-    const allRows = Array.from(document.querySelectorAll('table tbody tr'));
-    const attendanceRows = allRows.filter(tr =>
-      tr.querySelector('select, input[type="radio"], input[type="checkbox"]') ||
-      (tr.innerText.includes('حاضر') || tr.innerText.includes('غائب'))
-    );
-
-    if (attendanceRows.length > 0) {
-      livePageRows = attendanceRows;
-      const extracted = attendanceRows.map((row, idx) => {
-        const cells = Array.from(row.querySelectorAll('td'));
-        const name = cells.map(c => c.innerText.trim()).find(t => t.split(' ').length >= 2 && t.length > 5 && !t.includes('حاضر')) || `طالب ${idx + 1}`;
-        applyToMadrasatiRow(row, true);
-        return { name, present: true, rowEl: row };
+        if (nameCell) {
+          tempStudents.push(nameCell);
+          tempRows.push(tr);
+        }
       });
 
-      // حفظ الفصل تلقائياً في الذاكرة للمرات القادمة
-      const pageTitle = (document.querySelector('h1, h2, h3, .breadcrumb li:last-child')?.innerText || 'الحصة الحالية').trim().replace(/\s+/g, ' ');
-      smartDB.classes[pageTitle] = extracted.map(s => s.name);
+      if (tempStudents.length > bestStudentList.length) {
+        bestStudentList = tempStudents;
+        matchedRows = tempRows;
+      }
+    }
+
+    if (bestStudentList.length >= 2) {
+      // استخراج اسم الفصل أو المادة من القوائم المنسدلة أو العناوين في الصفحة
+      const selectedOptionTexts = Array.from(document.querySelectorAll('select option:checked'))
+        .map(o => o.textContent.trim())
+        .filter(t => t && !t.includes('اختر') && !t.includes('حاضر') && !t.includes('غائب'));
+
+      const headingText = (document.querySelector('h1, h2, h3, .page-title, .card-title')?.innerText || '').trim().replace(/\s+/g, ' ');
+      const classLabel = selectedOptionTexts.length > 0
+        ? selectedOptionTexts.slice(0, 2).join(' - ')
+        : (headingText || `فصل دراسي (${bestStudentList.length} طالب)`);
+
+      // حفظ الفصل والطلاب في ذاكرة المتصفح
+      smartDB.classes[classLabel] = [...new Set(bestStudentList)];
       smartDB.lastSync = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(smartDB));
 
-      refreshClassDropdown(pageTitle);
-      activeStudentsList = extracted;
-      drawStudentsUI();
+      // مطابقة المادة تلقائياً إذا ورد اسمها في الصفحة
+      const matchedSubj = SAUDI_SUBJECTS.find(s => classLabel.includes(s) || document.body.innerText.includes(s));
+      if (matchedSubj && document.getElementById('sa-subj-sel')) {
+        document.getElementById('sa-subj-sel').value = matchedSubj;
+      }
+
+      // تفعيل التحضير في الجدول الأصلي إن كان جدول رصد غياب
+      livePageRows = matchedRows;
+      matchedRows.forEach(r => applyToMadrasatiRow(r, true));
+
+      refreshClassDropdown(classLabel);
+      if (msgEl) {
+        msgEl.style.color = '#065f46';
+        msgEl.textContent = `✅ تم استيراد (${bestStudentList.length}) طالب من "${classLabel}" بنجاح!`;
+      }
+    } else if (isManualClick && msgEl) {
+      msgEl.style.color = '#b45309';
+      msgEl.textContent = '⚠️ لم يظهر جدول طلاب في هذه الصفحة بعد؛ اختر الفصل أو الحصة ثم اضغط الزر مرة أخرى.';
     }
   }
 
@@ -281,7 +258,7 @@
     if (!sel) return;
     const keys = Object.keys(smartDB.classes);
     if (keys.length === 0) {
-      sel.innerHTML = '<option value="">-- لا توجد فصول محفوظة بعد --</option>';
+      sel.innerHTML = '<option value="">-- بانتظار فتح أي فصل لسحب الطلاب --</option>';
       return;
     }
     sel.innerHTML = keys.map(k => `<option value="${k}">${k} (${smartDB.classes[k].length} طالب)</option>`).join('');
@@ -310,13 +287,13 @@
     if (!area || activeStudentsList.length === 0) return;
 
     area.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v7-row" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1px solid ${st.present ? '#a7f3d0' : '#fecaca'};cursor:pointer;">
+      <div class="sa-v8-row" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1px solid ${st.present ? '#a7f3d0' : '#fecaca'};cursor:pointer;">
         <span style="font-size:12px;font-weight:bold;color:#1e293b;">${idx + 1}. ${st.name}</span>
         <input type="checkbox" ${st.present ? 'checked' : ''} style="width:18px;height:18px;accent-color:#0d9488;cursor:pointer;">
       </div>
     `).join('');
 
-    area.querySelectorAll('.sa-v7-row').forEach(el => {
+    area.querySelectorAll('.sa-v8-row').forEach(el => {
       el.onclick = () => {
         const i = Number(el.getAttribute('data-i'));
         activeStudentsList[i].present = !activeStudentsList[i].present;
@@ -334,6 +311,9 @@
 
   function applyToMadrasatiRow(row, isPresent) {
     if (!row) return;
+    const hasAttendanceControl = row.querySelector('select, input[type="radio"]');
+    if (!hasAttendanceControl) return;
+
     row.style.backgroundColor = isPresent ? '#ecfdf5' : '#fef2f2';
     const kw = isPresent ? 'حاضر' : 'غائب';
 
@@ -353,8 +333,9 @@
   }
 
   function commitAttendanceToMadrasati() {
-    if (livePageRows.length === 0) {
-      alert('تنبيه: أنت حالياً في الصفحة الرئيسية. ادخل إلى صفحة الحصة (رصد الغياب) واضغط "حفظ" ليُعتمد في سجل مدير المدرسة.');
+    const hasLiveControls = livePageRows.some(r => r && r.querySelector('select, input[type="radio"]'));
+    if (!hasLiveControls) {
+      alert('تم حفظ قائمة الطلاب في الأداة بنجاح! لإثبات الغياب في سجل مدير المدرسة، افتح الحصة من "الجدول الدراسي" ← "رصد الغياب" واضغط هذا الزر.');
       return;
     }
     const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"], a.btn')).find(
@@ -363,7 +344,7 @@
     if (saveBtn) {
       saveBtn.click();
     } else {
-      alert('تم ضبط حالات الطلاب بنجاح. اضغط زر الحفظ المعتمد أسفل صفحة مدرستي.');
+      alert('تم تحديث حالات الطلاب في الصفحة. اضغط زر الحفظ المعتمد أسفل صفحة مدرستي.');
     }
   }
 
@@ -398,10 +379,13 @@
     w.document.close();
   }
 
+  // مراقبة التغيرات الديناميكية في الصفحة لالتقاط الجداول بمجرد تحميلها عبر AJAX
+  let scanTimer = null;
   window.addEventListener('load', buildFloatingUI);
   const domObserver = new MutationObserver(() => {
     buildFloatingUI();
-    if (livePageRows.length === 0) scanCurrentPageForStudents();
+    clearTimeout(scanTimer);
+    scanTimer = setTimeout(() => smartExtractFromCurrentScreen(false), 900);
   });
   domObserver.observe(document.body, { childList: true, subtree: true });
 })();
