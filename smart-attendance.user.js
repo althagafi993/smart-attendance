@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      33.0
-// @description  تنفيذ استباقي تلقائي لجلب بيانات الحصة وجميع طلاب الفصل فور فتح الحصة، تحضير جميع الطلاب بالاستثناء وحفظ الغياب في منصة مدرستي مع نافذة تحقق فورية توضح (تم التحضير بنجاح) أو (فشل التحضير). تصميم: عبد الرحمن الثقفي.
+// @version      34.0
+// @description  متجاوبة تماماً مع الجوال والكمبيوتر: مصغرة عند الدخول، تظهر كاملة بعد اختيار المرحلة، تختفي تماماً في الجدول الدراسي، وتظهر تلقائياً عند اختيار الحصة مع استيراد بيانات الحصة والطلاب وحفظ الغياب وإظهار نافذة التحضير التام. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
+// @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
+// @downloadURL  https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
 // @allFrames    true
 // @grant        none
 // ==/UserScript==
@@ -57,7 +59,7 @@
   }
 
   function isStudentAttendanceRow(row) {
-    if (!row || (row.closest && row.closest('#sa-v33-app'))) return false;
+    if (!row || (row.closest && row.closest('#sa-v34-app'))) return false;
     if (row.closest && row.closest('nav, aside, header, footer, .sidebar, .main-menu')) return false;
 
     const text = (row.innerText || '').trim();
@@ -96,7 +98,7 @@
     const found = [];
 
     const strictRows = Array.from(doc.querySelectorAll('table tbody tr, table tr, .row, .list-group-item, .card'))
-      .filter(r => (!skipAppCheck ? !r.closest('#sa-v33-app') : true) && isStudentAttendanceRow(r));
+      .filter(r => (!skipAppCheck ? !r.closest('#sa-v34-app') : true) && isStudentAttendanceRow(r));
 
     for (const row of strictRows) {
       const name = extractCleanName(row);
@@ -107,7 +109,7 @@
 
     if (found.length > 0) return found;
 
-    const tables = Array.from(doc.querySelectorAll('table')).filter(t => !t.closest('#sa-v33-app') && !t.closest('nav, aside, .sidebar'));
+    const tables = Array.from(doc.querySelectorAll('table')).filter(t => !t.closest('#sa-v34-app') && !t.closest('nav, aside, .sidebar'));
     for (const tbl of tables) {
       const tblText = tbl.innerText || '';
       if (tblText.includes('الحصة الأولى') && tblText.includes('الحصة الثانية')) continue;
@@ -182,8 +184,8 @@
   // 1. وكيل الإطارات الفرعية (iframes)
   // =========================================================================
   if (!IS_TOP) {
-    if (window.saFrameAgentV33) return;
-    window.saFrameAgentV33 = true;
+    if (window.saFrameAgentV34) return;
+    window.saFrameAgentV34 = true;
 
     function scanFrameStudents(forceSend) {
       try {
@@ -205,7 +207,7 @@
         });
 
         if (list.length > 0) {
-          window.top.postMessage({ type: 'SA_V33_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
+          window.top.postMessage({ type: 'SA_V34_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
         }
       } catch (e) {}
     }
@@ -213,21 +215,21 @@
     window.addEventListener('message', (ev) => {
       try {
         if (!ev.data || typeof ev.data !== 'object') return;
-        if (ev.data.type === 'SA_V33_FORCE_SCAN') {
+        if (ev.data.type === 'SA_V34_FORCE_SCAN') {
           scanFrameStudents(true);
-        } else if (ev.data.type === 'SA_V33_SET_STATE') {
+        } else if (ev.data.type === 'SA_V34_SET_STATE') {
           const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
           if (row) applyDomRowState(row, ev.data.present);
-        } else if (ev.data.type === 'SA_V33_SAVE') {
+        } else if (ev.data.type === 'SA_V34_SAVE') {
           const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
             const t = getControlLabel(el);
             return (t === 'حفظ' || t.includes('حفظ الغياب') || t.includes('حفظ ورصد') || (t.includes('حفظ') && t.length <= 20)) && el.offsetParent !== null;
           });
           if (saveBtn) {
             saveBtn.click();
-            window.top.postMessage({ type: 'SA_V33_SAVE_CLICKED', success: true }, '*');
+            window.top.postMessage({ type: 'SA_V34_SAVE_CLICKED', success: true }, '*');
           } else {
-            window.top.postMessage({ type: 'SA_V33_SAVE_CLICKED', success: false }, '*');
+            window.top.postMessage({ type: 'SA_V34_SAVE_CLICKED', success: false }, '*');
           }
         }
       } catch (e) {}
@@ -238,18 +240,18 @@
   }
 
   // =========================================================================
-  // 2. واجهة التطبيق الرئيسية في الصفحة العليا
+  // 2. واجهة التطبيق الرئيسية في الصفحة العليا (متجاوبة 100% مع الجوال)
   // =========================================================================
-  if (window.smartAttendanceV33) return;
-  window.smartAttendanceV33 = true;
+  if (window.smartAttendanceV34) return;
+  window.smartAttendanceV34 = true;
 
-  const SCHOOL_SELECTED_KEY = 'sa_v33_school_selected';
-  const CLICKED_SLOT_DATA_KEY = 'sa_v33_clicked_slot_data';
-  const SCHEDULE_LOCK_KEY = 'sa_v33_schedule_lock';
-  const LESSON_ACTIVE_KEY = 'sa_v33_lesson_active';
-  const MANUAL_EXPAND_LOCK_KEY = 'sa_v33_manual_expand_lock';
-  const ATTENDANCE_NAVIGATED_KEY = 'sa_v33_attendance_navigated';
-  const PENDING_SAVE_RESULT_KEY = 'sa_v33_pending_save_result';
+  const SCHOOL_SELECTED_KEY = 'sa_v34_school_selected';
+  const CLICKED_SLOT_DATA_KEY = 'sa_v34_clicked_slot_data';
+  const SCHEDULE_HIDDEN_KEY = 'sa_v34_schedule_hidden';
+  const LESSON_ACTIVE_KEY = 'sa_v34_lesson_active';
+  const MANUAL_EXPAND_LOCK_KEY = 'sa_v34_manual_expand_lock';
+  const ATTENDANCE_NAVIGATED_KEY = 'sa_v34_attendance_navigated';
+  const PENDING_SAVE_RESULT_KEY = 'sa_v34_pending_save_result';
 
   let activeStudentsList = [];
   let lastSignature = '';
@@ -274,14 +276,14 @@
   // =========================================================================
   function showAttendanceStatusPopup(isSuccess, subDetail) {
     try {
-      const existing = document.getElementById('sa-v33-result-toast');
+      const existing = document.getElementById('sa-v34-result-toast');
       if (existing) existing.remove();
 
       const overlay = document.createElement('div');
-      overlay.id = 'sa-v33-result-toast';
+      overlay.id = 'sa-v34-result-toast';
       overlay.style.cssText = `
         position: fixed; inset: 0; z-index: 2147483647;
-        background: rgba(15, 23, 42, 0.45);
+        background: rgba(15, 23, 42, 0.5);
         display: flex; align-items: center; justify-content: center;
         padding: 16px; font-family: 'Segoe UI', Tahoma, sans-serif; direction: rtl;
       `;
@@ -292,21 +294,21 @@
       const btnBg = isSuccess ? '#0d9488' : '#dc2626';
       const titleText = isSuccess ? 'تم التحضير بنجاح' : 'فشل التحضير';
       const iconSvg = isSuccess
-        ? `<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.8 2.8L16.5 9"/></svg>`
-        : `<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
+        ? `<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 12.5l2.8 2.8L16.5 9"/></svg>`
+        : `<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
 
       overlay.innerHTML = `
-        <div style="background:#ffffff;border:3px solid ${borderColor};border-radius:20px;padding:24px 26px;max-width:360px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.32);">
-          <div style="width:74px;height:74px;border-radius:50%;background:${iconBg};margin:0 auto 14px;display:flex;align-items:center;justify-content:center;">
+        <div style="background:#ffffff;border:3px solid ${borderColor};border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+          <div style="width:68px;height:68px;border-radius:50%;background:${iconBg};margin:0 auto 12px;display:flex;align-items:center;justify-content:center;">
             ${iconSvg}
           </div>
-          <div style="font-size:23px;font-weight:bold;color:${titleColor};margin-bottom:8px;">
+          <div style="font-size:21px;font-weight:bold;color:${titleColor};margin-bottom:8px;">
             ${titleText}
           </div>
-          <div style="font-size:14.5px;color:#475569;line-height:1.6;margin-bottom:18px;">
+          <div style="font-size:14px;color:#475569;line-height:1.6;margin-bottom:16px;">
             ${subDetail || ''}
           </div>
-          <button id="sa-v33-close-toast-btn" type="button" style="background:${btnBg};color:#ffffff;border:none;padding:10px 28px;border-radius:11px;font-size:15.5px;font-weight:bold;cursor:pointer;width:100%;">
+          <button id="sa-v34-close-toast-btn" type="button" style="background:${btnBg};color:#ffffff;border:none;padding:10px 24px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer;width:100%;">
             حسناً
           </button>
         </div>
@@ -317,7 +319,7 @@
       const closeFn = () => {
         if (overlay && overlay.parentNode) overlay.remove();
       };
-      document.getElementById('sa-v33-close-toast-btn').onclick = closeFn;
+      document.getElementById('sa-v34-close-toast-btn').onclick = closeFn;
       overlay.onclick = (e) => { if (e.target === overlay) closeFn(); };
       setTimeout(closeFn, 4200);
     } catch (e) {}
@@ -325,7 +327,7 @@
 
   function expandPaginationIfPresent(doc) {
     try {
-      const selects = Array.from(doc.querySelectorAll('select')).filter(s => !s.closest('#sa-v33-app'));
+      const selects = Array.from(doc.querySelectorAll('select')).filter(s => !s.closest('#sa-v34-app'));
       for (const sel of selects) {
         const opts = Array.from(sel.options);
         const allOpt = opts.find(o => o.value === '-1' || o.text.includes('الكل') || o.text.includes('All') || Number(o.value) >= 100);
@@ -358,7 +360,7 @@
     ];
 
     const candidates = Array.from(document.querySelectorAll('a, button, span, div[onclick]')).filter(el => {
-      if (el.closest('#sa-v33-app')) return false;
+      if (el.closest('#sa-v34-app')) return false;
       if (isInsideNavigationOrSidebar(el)) return false;
       if (el.offsetParent === null) return false;
 
@@ -416,7 +418,7 @@
 
     openLessonAttendanceSafely();
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V33_FORCE_SCAN' }, '*'); } catch (err) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V34_FORCE_SCAN' }, '*'); } catch (err) {}
     });
 
     evaluateCurrentStageAndMode(true);
@@ -442,11 +444,26 @@
   document.addEventListener('click', (e) => {
     try {
       const target = e.target;
-      if (!target || target.closest('#sa-v33-app') || target.closest('#sa-v33-result-toast')) return;
+      if (!target || target.closest('#sa-v34-app') || target.closest('#sa-v34-result-toast')) return;
 
       const hrefLower = location.href.toLowerCase();
       const isCurrentlyInSchedule = hrefLower.includes('schedule') || hrefLower.includes('timetable');
 
+      // 1) إذا ضغط المعلم على رابط "الجدول الدراسي" في القائمة الجانبية لمنصة مدرستي -> تصغر الأداة فوراً لتظهر المنصة
+      const clickedLink = target.closest('a, button');
+      if (clickedLink) {
+        const lTxt = (clickedLink.innerText || '').trim();
+        const lHref = (clickedLink.getAttribute('href') || '').toLowerCase();
+        if (lTxt === 'الجدول الدراسي' || lHref.includes('schedule')) {
+          sessionStorage.removeItem(MANUAL_EXPAND_LOCK_KEY);
+          sessionStorage.removeItem(LESSON_ACTIVE_KEY);
+          sessionStorage.setItem(SCHEDULE_HIDDEN_KEY, '1');
+          applyUiMode('minimized');
+          return;
+        }
+      }
+
+      // 2) عند اختيار الحصة من الجدول الدراسي -> تظهر الأداة فوراً بالحجم الكامل وتبدأ الاستيراد
       if (isCurrentlyInSchedule) {
         const cell = target.closest('td, .fc-event, .schedule-item, .lesson-card, a[href], [onclick]');
         if (cell && !isInsideNavigationOrSidebar(cell)) {
@@ -484,7 +501,7 @@
               ts: Date.now()
             }));
 
-            sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
+            sessionStorage.removeItem(SCHEDULE_HIDDEN_KEY);
             sessionStorage.removeItem(ATTENDANCE_NAVIGATED_KEY);
             sessionStorage.setItem(LESSON_ACTIVE_KEY, '1');
             lastAttendanceActionTime = 0;
@@ -498,6 +515,7 @@
         }
       }
 
+      // 3) عند اختيار المدرسة / المرحلة -> تفعيل ظهور الأداة بعد الانتقال للوحة المدرسة
       const clickable = target.closest('a, button, .card, [onclick]');
       if (clickable) {
         const txt = (clickable.innerText || '').trim();
@@ -507,7 +525,7 @@
           !txt.includes('الجدول الدراسي')
         ) {
           sessionStorage.setItem(SCHOOL_SELECTED_KEY, '1');
-          sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
+          sessionStorage.removeItem(SCHEDULE_HIDDEN_KEY);
           sessionStorage.removeItem(LESSON_ACTIVE_KEY);
           sessionStorage.removeItem(ATTENDANCE_NAVIGATED_KEY);
         }
@@ -589,7 +607,7 @@
   window.addEventListener('message', (ev) => {
     if (!ev.data || typeof ev.data !== 'object') return;
 
-    if (ev.data.type === 'SA_V33_STUDENTS' && Array.isArray(ev.data.students)) {
+    if (ev.data.type === 'SA_V34_STUDENTS' && Array.isArray(ev.data.students)) {
       const incoming = ev.data.students;
       const sig = incoming.map(s => s.name).join('|');
       if (!ev.data.force && sig === lastSignature && activeStudentsList.length === incoming.length) return;
@@ -605,7 +623,7 @@
 
       mapped.forEach(st => broadcastFrameState(st.frameIdx, true));
       populateStudentsAutomatically(mapped);
-    } else if (ev.data.type === 'SA_V33_SAVE_CLICKED') {
+    } else if (ev.data.type === 'SA_V34_SAVE_CLICKED') {
       if (ev.data.success) {
         frameSaveClickedAck = true;
       }
@@ -614,14 +632,15 @@
 
   function broadcastFrameState(idx, present) {
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V33_SET_STATE', idx, present }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V34_SET_STATE', idx, present }, '*'); } catch (e) {}
     });
   }
 
+  // ضبط الأبعاد المتجاوبة تماماً مع الجوال والكمبيوتر دون أي قص أو خروج عن الشاشة
   function applyUiMode(mode) {
-    const app = document.getElementById('sa-v33-app');
-    const miniCard = document.getElementById('sa-v33-mini-card');
-    const fullWrap = document.getElementById('sa-v33-full-wrap');
+    const app = document.getElementById('sa-v34-app');
+    const miniCard = document.getElementById('sa-v34-mini-card');
+    const fullWrap = document.getElementById('sa-v34-full-wrap');
     if (!app || !miniCard || !fullWrap) return;
 
     currentUiMode = mode;
@@ -629,31 +648,34 @@
     if (mode === 'minimized') {
       fullWrap.style.display = 'none';
       miniCard.style.display = 'flex';
+      app.style.inset = 'auto auto 12px 12px';
       app.style.top = 'auto';
-      app.style.left = '14px';
-      app.style.bottom = '14px';
+      app.style.left = '12px';
+      app.style.right = 'auto';
+      app.style.bottom = '12px';
       app.style.transform = 'none';
       app.style.width = 'auto';
-      app.style.maxWidth = '92vw';
+      app.style.maxWidth = 'calc(100vw - 24px)';
       app.style.height = 'auto';
-      app.style.borderRadius = '15px';
+      app.style.borderRadius = '14px';
       app.style.background = 'linear-gradient(135deg,#0d9488,#0f766e)';
       app.style.border = '2px solid #ffffff';
-      app.style.boxShadow = '0 10px 28px rgba(0, 0, 0, 0.35)';
+      app.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.32)';
     } else {
       miniCard.style.display = 'none';
       fullWrap.style.display = 'flex';
-      app.style.top = '50%';
-      app.style.left = '50%';
-      app.style.bottom = 'auto';
-      app.style.transform = 'translate(-50%, -50%)';
-      app.style.width = '98vw';
-      app.style.maxWidth = '98vw';
-      app.style.height = '97vh';
-      app.style.borderRadius = '18px';
+      app.style.top = '6px';
+      app.style.left = '6px';
+      app.style.right = '6px';
+      app.style.bottom = '6px';
+      app.style.transform = 'none';
+      app.style.width = 'calc(100vw - 12px)';
+      app.style.maxWidth = 'calc(100vw - 12px)';
+      app.style.height = 'calc(100dvh - 12px)';
+      app.style.borderRadius = '16px';
       app.style.background = '#f8fafc';
-      app.style.border = '2.5px solid #0d9488';
-      app.style.boxShadow = '0 24px 64px rgba(0, 0, 0, 0.38)';
+      app.style.border = '2px solid #0d9488';
+      app.style.boxShadow = '0 16px 48px rgba(0, 0, 0, 0.38)';
     }
   }
 
@@ -661,136 +683,131 @@
     try {
       const targetRoot = document.body || document.documentElement;
       if (!targetRoot) return;
-      if (document.getElementById('sa-v33-app')) return;
+      if (document.getElementById('sa-v34-app')) return;
 
       const app = document.createElement('div');
-      app.id = 'sa-v33-app';
+      app.id = 'sa-v34-app';
       app.style.cssText = `
-        position: fixed; bottom: 14px; left: 14px; z-index: 2147483647;
-        width: auto; height: auto; border-radius: 15px;
+        position: fixed; bottom: 12px; left: 12px; z-index: 2147483647;
+        width: auto; height: auto; border-radius: 14px;
         background: linear-gradient(135deg,#0d9488,#0f766e);
-        border: 2px solid #ffffff; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+        border: 2px solid #ffffff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
         font-family: 'Segoe UI', Tahoma, sans-serif; direction: rtl;
-        display: flex; flex-direction: column; overflow: hidden;
+        display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
       `;
 
       app.innerHTML = `
-        <div id="sa-v33-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;color:#ffffff;cursor:pointer;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div style="background:rgba(255,255,255,0.2);padding:6px;border-radius:10px;display:flex;flex-shrink:0;">
-              <svg width="26" height="26" viewBox="0 0 100 100" fill="#ffffff">
+        <div id="sa-v34-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:#ffffff;cursor:pointer;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <div style="background:rgba(255,255,255,0.2);padding:5px;border-radius:9px;display:flex;flex-shrink:0;">
+              <svg width="22" height="22" viewBox="0 0 100 100" fill="#ffffff">
                 <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
                 <circle cx="23" cy="40" r="10" opacity="0.85"/><path d="M7 74c0-10 7-16 16-16 4 0 8 1 11 4-5 3-8 8-8 12H7z" opacity="0.85"/>
                 <circle cx="77" cy="40" r="10" opacity="0.85"/><path d="M93 74c0-10-7-16-16-16-4 0-8 1-11 4 5 3 8 8 8 12h19z" opacity="0.85"/>
               </svg>
             </div>
-            <div style="line-height:1.25;">
-              <div style="font-weight:bold;font-size:14.5px;white-space:nowrap;">أداة التحضير الذكي</div>
-              <div style="font-size:11.5px;opacity:0.95;white-space:nowrap;">تصميم: عبد الرحمن الثقفي</div>
+            <div style="line-height:1.2;">
+              <div style="font-weight:bold;font-size:13.5px;white-space:nowrap;">أداة التحضير الذكي</div>
+              <div style="font-size:10.5px;opacity:0.95;white-space:nowrap;">تصميم: عبد الرحمن الثقفي</div>
             </div>
           </div>
 
-          <button id="sa-expand-btn" type="button" title="تكبير الأداة" style="background:#ffffff;color:#0f766e;border:none;padding:6px 11px;border-radius:9px;font-size:16px;font-weight:bold;cursor:pointer;display:flex;align-items:center;gap:4px;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,0.15);">
-            <span>+</span>
-            <span style="font-size:12px;">تكبير</span>
+          <button id="sa-expand-btn" type="button" title="إظهار الأداة" style="background:#ffffff;color:#0f766e;border:none;padding:5px 10px;border-radius:8px;font-size:13px;font-weight:bold;cursor:pointer;flex-shrink:0;">
+            + فتح
           </button>
         </div>
 
-        <div id="sa-v33-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;">
-          <div id="sa-v33-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:15px 22px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
-            <div style="display:flex;align-items:center;gap:12px;">
-              <div style="background:rgba(255,255,255,0.18);padding:7px;border-radius:12px;display:flex;">
-                <svg width="32" height="32" viewBox="0 0 100 100" fill="#ffffff">
+        <div id="sa-v34-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;box-sizing:border-box;">
+          <div id="sa-v34-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:8px;">
+            <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+              <div style="background:rgba(255,255,255,0.18);padding:6px;border-radius:10px;display:flex;flex-shrink:0;">
+                <svg width="26" height="26" viewBox="0 0 100 100" fill="#ffffff">
                   <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
                   <circle cx="23" cy="40" r="10" opacity="0.85"/><path d="M7 74c0-10 7-16 16-16 4 0 8 1 11 4-5 3-8 8-8 12H7z" opacity="0.85"/>
                   <circle cx="77" cy="40" r="10" opacity="0.85"/><path d="M93 74c0-10-7-16-16-16-4 0-8 1-11 4 5 3 8 8 8 12h19z" opacity="0.85"/>
                 </svg>
               </div>
-              <div>
-                <div style="font-weight:bold;font-size:19px;line-height:1.2;">أداة التحضير الذكي</div>
-                <div style="font-size:12px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div>
+              <div style="min-width:0;">
+                <div style="font-weight:bold;font-size:16px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">أداة التحضير الذكي</div>
+                <div style="font-size:11px;opacity:0.95;white-space:nowrap;">تصميم: عبد الرحمن الثقفي</div>
               </div>
             </div>
 
-            <div style="display:flex;align-items:center;gap:8px;">
-              <button id="sa-install-pwa-btn" type="button" style="background:rgba(255,255,255,0.2);color:#fff;border:1.5px solid rgba(255,255,255,0.55);padding:8px 13px;border-radius:10px;font-size:13px;font-weight:bold;cursor:pointer;">
-                📲 إضافة للشاشة الرئيسية
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button id="sa-install-pwa-btn" type="button" style="background:rgba(255,255,255,0.2);color:#fff;border:1px solid rgba(255,255,255,0.55);padding:6px 9px;border-radius:8px;font-size:11.5px;font-weight:bold;cursor:pointer;">
+                📲 للشاشة الرئيسية
               </button>
-              <button id="sa-min-toggle-btn" type="button" title="تصغير الأداة يدوياً" style="background:#ffffff;color:#0f766e;border:none;width:40px;height:40px;border-radius:10px;font-size:21px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;">
+              <button id="sa-min-toggle-btn" type="button" title="إخفاء الأداة لإظهار المنصة" style="background:#ffffff;color:#0f766e;border:none;width:34px;height:34px;border-radius:9px;font-size:18px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;">
                 —
               </button>
             </div>
           </div>
 
-          <div id="sa-v33-body" style="padding:16px 22px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
+          <div id="sa-v34-body" style="padding:12px 14px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;">
             
-            <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:15px;border-radius:13px;font-weight:bold;font-size:18px;cursor:pointer;box-shadow:0 5px 15px rgba(15,118,110,0.3);">
-              📅 الذهاب إلى الجدول المدرسي لاختيار الحصة
+            <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:13px 12px;border-radius:12px;font-weight:bold;font-size:16px;cursor:pointer;box-shadow:0 4px 12px rgba(15,118,110,0.28);flex-shrink:0;">
+              📅 استعراض الجدول المدرسي لاختيار الحصة
             </button>
 
-            <div style="background:#ffffff;border:2px solid #99f6e4;border-radius:15px;padding:14px;box-shadow:0 3px 10px rgba(0,0,0,0.04);">
-              <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(150px, 1fr));gap:10px;text-align:center;">
-                <div style="background:#f0fdfa;padding:10px;border-radius:11px;">
-                  <div style="font-size:12px;color:#64748b;font-weight:bold;">رقم الحصة</div>
-                  <div id="sa-disp-pnum" style="font-size:16px;color:#0f766e;font-weight:bold;margin-top:3px;">—</div>
+            <div style="background:#ffffff;border:1.5px solid #99f6e4;border-radius:13px;padding:10px;box-shadow:0 2px 8px rgba(0,0,0,0.03);flex-shrink:0;">
+              <div style="display:grid;grid-template-columns:repeat(3, 1fr);gap:7px;text-align:center;">
+                <div style="background:#f0fdfa;padding:7px 4px;border-radius:9px;">
+                  <div style="font-size:10.5px;color:#64748b;font-weight:bold;">الحصة</div>
+                  <div id="sa-disp-pnum" style="font-size:13.5px;color:#0f766e;font-weight:bold;margin-top:2px;">—</div>
                 </div>
-                <div style="background:#f0fdfa;padding:10px;border-radius:11px;">
-                  <div style="font-size:12px;color:#64748b;font-weight:bold;">عنوان الدرس</div>
-                  <div id="sa-disp-lname" style="font-size:16px;color:#0f766e;font-weight:bold;margin-top:3px;">—</div>
+                <div style="background:#f0fdfa;padding:7px 4px;border-radius:9px;">
+                  <div style="font-size:10.5px;color:#64748b;font-weight:bold;">المادة</div>
+                  <div id="sa-disp-subj" style="font-size:13.5px;color:#0f766e;font-weight:bold;margin-top:2px;">—</div>
                 </div>
-                <div style="background:#f0fdfa;padding:10px;border-radius:11px;">
-                  <div style="font-size:12px;color:#64748b;font-weight:bold;">اسم المادة</div>
-                  <div id="sa-disp-subj" style="font-size:16px;color:#0f766e;font-weight:bold;margin-top:3px;">—</div>
+                <div style="background:#f0fdfa;padding:7px 4px;border-radius:9px;">
+                  <div style="font-size:10.5px;color:#64748b;font-weight:bold;">الصف / الفصل</div>
+                  <div style="font-size:13.5px;color:#0f766e;font-weight:bold;margin-top:2px;"><span id="sa-disp-grade">—</span> (<span id="sa-disp-sec">—</span>)</div>
                 </div>
-                <div style="background:#f0fdfa;padding:10px;border-radius:11px;">
-                  <div style="font-size:12px;color:#64748b;font-weight:bold;">الصف</div>
-                  <div id="sa-disp-grade" style="font-size:16px;color:#0f766e;font-weight:bold;margin-top:3px;">—</div>
+                <div style="background:#f0fdfa;padding:7px 6px;border-radius:9px;grid-column:span 2;">
+                  <div style="font-size:10.5px;color:#64748b;font-weight:bold;">عنوان الدرس</div>
+                  <div id="sa-disp-lname" style="font-size:13.5px;color:#0f766e;font-weight:bold;margin-top:2px;">—</div>
                 </div>
-                <div style="background:#f0fdfa;padding:10px;border-radius:11px;">
-                  <div style="font-size:12px;color:#64748b;font-weight:bold;">الفصل</div>
-                  <div id="sa-disp-sec" style="font-size:16px;color:#0f766e;font-weight:bold;margin-top:3px;">—</div>
-                </div>
-                <div style="background:#f0fdfa;padding:10px;border-radius:11px;">
-                  <div style="font-size:12px;color:#64748b;font-weight:bold;">جميع الطلاب</div>
-                  <div id="sa-disp-count" style="font-size:16px;color:#0f766e;font-weight:bold;margin-top:3px;">0 طالب</div>
+                <div style="background:#f0fdfa;padding:7px 4px;border-radius:9px;">
+                  <div style="font-size:10.5px;color:#64748b;font-weight:bold;">الطلاب</div>
+                  <div id="sa-disp-count" style="font-size:13.5px;color:#0f766e;font-weight:bold;margin-top:2px;">0 طالب</div>
                 </div>
               </div>
 
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap;">
-                <div id="sa-auto-status" style="font-size:14px;font-weight:bold;color:#065f46;flex:1;">
-                  اضغط «الذهاب إلى الجدول المدرسي»؛ وستتصغر الأداة حتى تختار الحصة ثم تتكبر تلقائياً بكافة البيانات وجميع الطلاب.
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap;">
+                <div id="sa-auto-status" style="font-size:12.5px;font-weight:bold;color:#065f46;flex:1;line-height:1.45;">
+                  اضغط «استعراض الجدول المدرسي»؛ وستختفي الأداة حتى تختار الحصة ثم تظهر تلقائياً بالطلاب.
                 </div>
-                <button id="sa-manual-refresh-students" type="button" style="background:#0d9488;border:none;color:#ffffff;padding:8px 14px;border-radius:9px;font-size:13.5px;font-weight:bold;cursor:pointer;box-shadow:0 2px 6px rgba(13,148,136,0.25);">
+                <button id="sa-manual-refresh-students" type="button" style="background:#0d9488;border:none;color:#ffffff;padding:7px 11px;border-radius:8px;font-size:12.5px;font-weight:bold;cursor:pointer;flex-shrink:0;">
                   🔄 تحديث جلب الطلاب
                 </button>
               </div>
             </div>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-              <div style="background:#ecfdf5;border:2px solid #6ee7b7;color:#065f46;padding:11px;border-radius:13px;text-align:center;font-size:17px;font-weight:bold;">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;flex-shrink:0;">
+              <div style="background:#ecfdf5;border:1.5px solid #6ee7b7;color:#065f46;padding:8px;border-radius:11px;text-align:center;font-size:15px;font-weight:bold;">
                 ✅ الحاضرون: <span id="sa-present-num">0</span>
               </div>
-              <div style="background:#fef2f2;border:2px solid #fca5a5;color:#991b1b;padding:11px;border-radius:13px;text-align:center;font-size:17px;font-weight:bold;">
+              <div style="background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b;padding:8px;border-radius:11px;text-align:center;font-size:15px;font-weight:bold;">
                 ❌ الغائبون: <span id="sa-absent-num">0</span>
               </div>
             </div>
 
-            <div id="sa-students-list-box" style="flex:1;min-height:220px;overflow-y:auto;background:#ffffff;border:2px solid #cbd5e1;border-radius:15px;padding:12px;">
-              <div style="text-align:center;color:#64748b;padding:38px 18px;font-size:16.5px;line-height:1.9;">
+            <div id="sa-students-list-box" style="flex:1;min-height:160px;overflow-y:auto;background:#ffffff;border:1.5px solid #cbd5e1;border-radius:13px;padding:9px;">
+              <div style="text-align:center;color:#64748b;padding:26px 12px;font-size:14.5px;line-height:1.8;">
                 بعد اختيار الحصة من الجدول الدراسي:<br>
-                ستتكبر الأداة تلقائياً وتستورد <b>جميع طلاب الفصل</b> بعبارة (<b>✅ حاضر</b>)؛<br>
-                أزل علامة الصح من بجانب الطالب الغائب فقط ثم اضغط حفظ الغياب.
+                تظهر الأداة وتستورد <b>جميع طلاب الفصل</b> بعبارة (<b>✅ حاضر</b>)؛<br>
+                أزل الصح عن الطالب الغائب فقط ثم اضغط حفظ الغياب.
               </div>
             </div>
 
-            <button id="sa-save-madrasati-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:16px;border-radius:13px;font-weight:bold;font-size:18px;cursor:pointer;box-shadow:0 6px 18px rgba(13,148,136,0.32);">
+            <button id="sa-save-madrasati-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:14px;border-radius:12px;font-weight:bold;font-size:16.5px;cursor:pointer;box-shadow:0 5px 14px rgba(13,148,136,0.3);flex-shrink:0;">
               💾 حفظ الغياب في منصة مدرستي الآن
             </button>
 
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
-              <button id="sa-pr-all" type="button" style="background:#ffffff;border:2px solid #cbd5e1;color:#1e293b;padding:10px;border-radius:11px;font-weight:bold;font-size:14px;cursor:pointer;">🖨️ الكشف كاملاً</button>
-              <button id="sa-pr-pres" type="button" style="background:#ecfdf5;border:2px solid #a7f3d0;color:#065f46;padding:10px;border-radius:11px;font-weight:bold;font-size:14px;cursor:pointer;">✅ الحاضرون فقط</button>
-              <button id="sa-pr-abs" type="button" style="background:#fef2f2;border:2px solid #fecaca;color:#991b1b;padding:10px;border-radius:11px;font-weight:bold;font-size:14px;cursor:pointer;">❌ الغائبون فقط</button>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;flex-shrink:0;">
+              <button id="sa-pr-all" type="button" style="background:#ffffff;border:1.5px solid #cbd5e1;color:#1e293b;padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">🖨️ الكل</button>
+              <button id="sa-pr-pres" type="button" style="background:#ecfdf5;border:1.5px solid #a7f3d0;color:#065f46;padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">✅ الحاضرون</button>
+              <button id="sa-pr-abs" type="button" style="background:#fef2f2;border:1.5px solid #fecaca;color:#991b1b;padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">❌ الغائبون</button>
             </div>
           </div>
         </div>
@@ -798,12 +815,11 @@
 
       targetRoot.appendChild(app);
 
-      // التحقق إن كان هناك حفظ معلّق قبل إعادة تحميل الصفحة من منصة مدرستي
       checkPendingPostReloadSaveResult();
 
-      document.getElementById('sa-v33-mini-card').onclick = () => {
+      document.getElementById('sa-v34-mini-card').onclick = () => {
         sessionStorage.setItem(SCHOOL_SELECTED_KEY, '1');
-        sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
+        sessionStorage.removeItem(SCHEDULE_HIDDEN_KEY);
         sessionStorage.setItem(MANUAL_EXPAND_LOCK_KEY, '1');
         applyUiMode('full');
       };
@@ -812,7 +828,7 @@
         e.stopPropagation();
         sessionStorage.removeItem(MANUAL_EXPAND_LOCK_KEY);
         sessionStorage.removeItem(LESSON_ACTIVE_KEY);
-        sessionStorage.setItem(SCHEDULE_LOCK_KEY, '1');
+        sessionStorage.setItem(SCHEDULE_HIDDEN_KEY, '1');
         applyUiMode('minimized');
       };
 
@@ -827,7 +843,7 @@
         alert(
           'لإضافة أداة التحضير الذكي إلى الشاشة الرئيسية:\n\n' +
           '• آبل (Safari): زر المشاركة ← إضافة إلى الصفحة الرئيسية.\n' +
-          '• أندرويد (Kiwi / Chrome): القائمة (⋮) ← الإضافة إلى الشاشة الرئيسية.'
+          '• أندرويد (Edge / Chrome): القائمة (⋮) ← الإضافة إلى الشاشة الرئيسية.'
         );
       };
 
@@ -835,7 +851,7 @@
         sessionStorage.removeItem(MANUAL_EXPAND_LOCK_KEY);
         sessionStorage.removeItem(LESSON_ACTIVE_KEY);
         sessionStorage.removeItem(ATTENDANCE_NAVIGATED_KEY);
-        sessionStorage.setItem(SCHEDULE_LOCK_KEY, '1');
+        sessionStorage.setItem(SCHEDULE_HIDDEN_KEY, '1');
         lastAttendanceActionTime = 0;
         lastSignature = '';
         activeStudentsList = [];
@@ -843,7 +859,7 @@
         applyUiMode('minimized');
 
         const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a => {
-          if (a.closest('#sa-v33-app')) return false;
+          if (a.closest('#sa-v34-app')) return false;
           const txt = (a.innerText || '').trim();
           const href = (a.getAttribute('href') || '').toLowerCase();
           return txt === 'الجدول الدراسي' || txt.includes('الجدول الدراسي') || href.includes('schedule');
@@ -879,14 +895,14 @@
       if (hasErrorMsg) {
         showAttendanceStatusPopup(false, 'تعذر اعتماد الحضور في منصة مدرستي، يرجى المحاولة مرة أخرى.');
       } else {
-        showAttendanceStatusPopup(true, `الحاضرون: ${data.present}  |  الغائبون: ${data.absent}`);
+        showAttendanceStatusPopup(true, `الحاضرون: <b>${data.present}</b>  |  الغائبون: <b>${data.absent}</b>`);
       }
     } catch (e) {}
   }
 
   function evaluateCurrentStageAndMode(forceScan) {
     try {
-      if (!document.getElementById('sa-v33-app')) buildAppUI();
+      if (!document.getElementById('sa-v34-app')) buildAppUI();
 
       const hrefLower = location.href.toLowerCase();
       const pageText = document.body ? (document.body.innerText || '') : '';
@@ -899,13 +915,14 @@
 
       const isSchedulePage = hrefLower.includes('schedule') || hrefLower.includes('timetable');
 
-      if (!isSchedulePage && !isLoginOrSchoolPicker && sessionStorage.getItem(SCHEDULE_LOCK_KEY) === '1' && !hrefLower.includes('home/index')) {
-        sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
+      // إذا غادر صفحة الجدول الدراسي إلى صفحة الحصة -> تفعيل وضع الحصة فوراً
+      if (!isSchedulePage && !isLoginOrSchoolPicker && sessionStorage.getItem(SCHEDULE_HIDDEN_KEY) === '1' && !hrefLower.includes('home/index')) {
+        sessionStorage.removeItem(SCHEDULE_HIDDEN_KEY);
         sessionStorage.setItem(LESSON_ACTIVE_KEY, '1');
       }
 
       const isLessonActive = sessionStorage.getItem(LESSON_ACTIVE_KEY) === '1';
-      const isScheduleLocked = sessionStorage.getItem(SCHEDULE_LOCK_KEY) === '1';
+      const isScheduleHidden = sessionStorage.getItem(SCHEDULE_HIDDEN_KEY) === '1';
       const isManuallyExpanded = sessionStorage.getItem(MANUAL_EXPAND_LOCK_KEY) === '1';
 
       const hasSchoolDashboard = !isLoginOrSchoolPicker && (
@@ -915,11 +932,15 @@
         pageText.includes('إدارة الحصص')
       );
 
-      if (isManuallyExpanded || isLessonActive) {
+      // التسلسل الصارم:
+      // 1) في الجدول الدراسي -> مختفية/مصغرة تماماً لرؤية الجدول بوضوح على الجوال
+      // 2) عند اختيار الحصة أو بعد اختيار المرحلة -> تظهر كاملة
+      // 3) قبل اختيار المدرسة -> مصغرة
+      if (isSchedulePage || isScheduleHidden) {
+        if (currentUiMode !== 'minimized') applyUiMode('minimized');
+      } else if (isManuallyExpanded || isLessonActive) {
         if (currentUiMode !== 'full') applyUiMode('full');
       } else if (isLoginOrSchoolPicker || !hasSchoolDashboard) {
-        if (currentUiMode !== 'minimized') applyUiMode('minimized');
-      } else if (isSchedulePage || isScheduleLocked) {
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
       } else {
         if (currentUiMode !== 'full') applyUiMode('full');
@@ -985,7 +1006,7 @@
 
   function populateStudentsAutomatically(studentsArray) {
     activeStudentsList = studentsArray;
-    sessionStorage.removeItem(SCHEDULE_LOCK_KEY);
+    sessionStorage.removeItem(SCHEDULE_HIDDEN_KEY);
     sessionStorage.setItem(LESSON_ACTIVE_KEY, '1');
     if (currentUiMode !== 'full') applyUiMode('full');
 
@@ -1013,23 +1034,23 @@
     if (!box || activeStudentsList.length === 0) return;
 
     box.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v33-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:14px 16px;margin-bottom:9px;border-radius:13px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:2px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:bold;">
+      <div class="sa-v34-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;margin-bottom:7px;border-radius:11px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1.5px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
+        <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+          <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:27px;height:27px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:bold;flex-shrink:0;">
             ${idx + 1}
           </span>
-          <span style="font-size:18px;font-weight:bold;color:#1e293b;">${st.name}</span>
+          <span style="font-size:15.5px;font-weight:bold;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${st.name}</span>
         </div>
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span style="font-size:15px;font-weight:bold;color:${st.present ? '#065f46' : '#991b1b'};">
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <span style="font-size:13.5px;font-weight:bold;color:${st.present ? '#065f46' : '#991b1b'};">
             ${st.present ? 'حاضر' : 'غائب'}
           </span>
-          <input type="checkbox" ${st.present ? 'checked' : ''} style="width:26px;height:26px;accent-color:#0d9488;cursor:pointer;">
+          <input type="checkbox" ${st.present ? 'checked' : ''} style="width:23px;height:23px;accent-color:#0d9488;cursor:pointer;">
         </div>
       </div>
     `).join('');
 
-    box.querySelectorAll('.sa-v33-student-card').forEach(card => {
+    box.querySelectorAll('.sa-v34-student-card').forEach(card => {
       card.onclick = (e) => {
         e.stopPropagation();
         const i = Number(card.getAttribute('data-i'));
@@ -1058,7 +1079,7 @@
 
     frameSaveClickedAck = false;
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V33_SAVE' }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V34_SAVE' }, '*'); } catch (e) {}
     });
 
     const docsToScan = [document];
@@ -1069,7 +1090,7 @@
     let saveBtn = null;
     for (const d of docsToScan) {
       saveBtn = Array.from(d.querySelectorAll('button, input[type="submit"], a.btn')).find(el => {
-        if (el.closest('#sa-v33-app') || el.closest('#sa-v33-result-toast')) return false;
+        if (el.closest('#sa-v34-app') || el.closest('#sa-v34-result-toast')) return false;
         const txt = getControlLabel(el);
         return (txt === 'حفظ' || txt.includes('حفظ الغياب') || txt.includes('حفظ ورصد') || (txt.includes('حفظ') && txt.length <= 20)) && el.offsetParent !== null;
       });
@@ -1099,7 +1120,6 @@
           return;
         }
 
-        // التحقق من نتيجة الحفظ داخل الصفحة دون إعادة تحميل كاملة
         setTimeout(() => {
           sessionStorage.removeItem(PENDING_SAVE_RESULT_KEY);
           const pageTxt = document.body ? (document.body.innerText || '') : '';
@@ -1121,7 +1141,6 @@
         }, 1200);
       }, 220);
     } else {
-      // الانتظار لحظة للتأكد مما إذا كان زر الحفظ داخل iframe خارجي استجاب
       setTimeout(() => {
         if (frameSaveClickedAck) {
           if (statusEl) {
