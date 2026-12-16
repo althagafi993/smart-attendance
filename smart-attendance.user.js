@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      9.0
-// @description  تمييز تلقائي للشعب الدراسية (1، 2، 3...) ومنع تعارض الطلاب بين الفصول، مع التحضير بالاستثناء وحفظ الغياب والطباعة. تصميم: عبد الرحمن الثقفي.
+// @version      10.0
+// @description  تخصيص رقم أو رمز الفصل (1، 2 أو أ، ب) ومنع تعارض الشعب، واستيراد الطلاب وحفظ الغياب والطباعة. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://schools.madrasati.sa/*
 // @grant        none
@@ -11,10 +11,10 @@
 (function () {
   'use strict';
 
-  if (window.smartAttendanceV9) return;
-  window.smartAttendanceV9 = true;
+  if (window.smartAttendanceV10) return;
+  window.smartAttendanceV10 = true;
 
-  const STORAGE_KEY = 'madrasati_smart_db_v9';
+  const STORAGE_KEY = 'madrasati_smart_db_v10';
   let smartDB = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{"classes":{},"lastSync":""}');
   let livePageRows = [];
   let activeStudentsList = [];
@@ -70,21 +70,21 @@
 
   // 2. بناء النافذة العائمة المتجاوبة
   function buildFloatingUI() {
-    if (document.getElementById('sa-v9-box')) return;
+    if (document.getElementById('sa-v10-box')) return;
     if (location.pathname.toLowerCase().includes('login') || location.pathname.toLowerCase().includes('signin')) return;
 
     const box = document.createElement('div');
-    box.id = 'sa-v9-box';
+    box.id = 'sa-v10-box';
     box.style.cssText = `
       position: fixed; bottom: 72px; left: 12px; z-index: 999999;
       background: #ffffff; border: 2px solid #0d9488; border-radius: 16px;
       box-shadow: 0 12px 32px rgba(0,0,0,0.26); font-family: 'Segoe UI', Tahoma, sans-serif;
-      width: min(368px, 92vw); max-height: 84vh; display: flex; flex-direction: column;
+      width: min(375px, 92vw); max-height: 85vh; display: flex; flex-direction: column;
       direction: rtl; overflow: hidden;
     `;
 
     box.innerHTML = `
-      <div id="sa-v9-head" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;">
+      <div id="sa-v10-head" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;flex-shrink:0;">
         <div style="display:flex;align-items:center;gap:9px;">
           <svg width="28" height="28" viewBox="0 0 100 100" fill="#e2e8f0">
             <circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/>
@@ -96,44 +96,47 @@
             <div style="font-size:10px;opacity:0.9;">تصميم: عبد الرحمن الثقفي</div>
           </div>
         </div>
-        <span id="sa-v9-toggle" style="font-weight:bold;font-size:18px;padding:0 6px;">—</span>
+        <span id="sa-v10-toggle" style="font-weight:bold;font-size:18px;padding:0 6px;">—</span>
       </div>
 
-      <div id="sa-v9-body" style="padding:11px;overflow-y:auto;flex:1;font-size:12px;">
-        <!-- شريط الالتقاط الذكي للشعب -->
-        <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:8px;margin-bottom:8px;">
+      <div id="sa-v10-body" style="padding:11px;overflow-y:auto;flex:1;font-size:12px;">
+        <!-- إعدادات المادة ورقم/رمز الفصل قبل الاستيراد -->
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:8px;margin-bottom:8px;">
+          <div style="display:grid;grid-template-columns:1fr 1.2fr 0.8fr;gap:5px;margin-bottom:7px;">
+            <div>
+              <label style="color:#475569;font-size:10px;font-weight:bold;">المرحلة:</label>
+              <select id="sa-stage-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;margin-top:2px;">
+                <option value="ثانوي">ثانوي</option>
+                <option value="متوسط">متوسط</option>
+              </select>
+            </div>
+            <div>
+              <label style="color:#475569;font-size:10px;font-weight:bold;">المادة التدريسية:</label>
+              <select id="sa-subj-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:6px;font-size:11px;margin-top:2px;">
+                ${SAUDI_SUBJECTS.map(s => `<option value="${s}">${s}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="color:#0f766e;font-size:10px;font-weight:bold;">رمز/رقم الفصل:</label>
+              <input id="sa-section-code" type="text" placeholder="1 أو أ" value="1" style="width:100%;padding:5px;border:1.5px solid #0d9488;border-radius:6px;font-size:12px;font-weight:bold;text-align:center;margin-top:2px;background:#f0fdfa;color:#0f766e;">
+            </div>
+          </div>
+
           <button id="sa-grab-now-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:8px;border-radius:8px;font-weight:bold;font-size:12px;cursor:pointer;">
-            📥 استيراد طلاب الشعبة الحالية من الصفحة
+            📥 استيراد طلاب الفصل الحالي وحفظه بهذا الرمز
           </button>
           <div id="sa-sync-msg" style="color:#065f46;font-size:11px;margin-top:5px;text-align:center;font-weight:bold;">
-            ${smartDB.lastSync ? `الشعب المحفوظة: (${Object.keys(smartDB.classes).length}) • آخر تحديث: ${smartDB.lastSync}` : 'افتح الشعبة في مدرستي وسيتعرّف الكود على رقمها (1، 2، 3...)'}
+            ${smartDB.lastSync ? `الفصول المحفوظة: (${Object.keys(smartDB.classes).length}) • آخر تحديث: ${smartDB.lastSync}` : 'اكتب رقم الفصل (1، 2) أو رمزه (أ، ب) ثم اضغط استيراد'}
           </div>
         </div>
 
-        <!-- اختيار المرحلة والمادة -->
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px;">
-          <div>
-            <label style="color:#64748b;font-size:11px;font-weight:bold;">المرحلة:</label>
-            <select id="sa-stage-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;margin-top:2px;">
-              <option value="ثانوي">المرحلة الثانوية</option>
-              <option value="متوسط">المرحلة المتوسطة</option>
-            </select>
-          </div>
-          <div>
-            <label style="color:#64748b;font-size:11px;font-weight:bold;">المادة التدريسية:</label>
-            <select id="sa-subj-sel" style="width:100%;padding:5px;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;margin-top:2px;">
-              ${SAUDI_SUBJECTS.map(s => `<option value="${s}">${s}</option>`).join('')}
-            </select>
-          </div>
-        </div>
-
-        <!-- اختيار الشعبة المميزة مع زر الحذف والتسمية -->
+        <!-- اختيار الفصل المحفوظ -->
         <div style="margin-bottom:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <label style="color:#64748b;font-size:11px;font-weight:bold;">الصف والشعبة (مفصولة تلقائياً):</label>
+            <label style="color:#64748b;font-size:11px;font-weight:bold;">الفصول المحفوظة (مرتبة حسب المادة والرمز):</label>
             <div style="display:flex;gap:4px;">
-              <button id="sa-rename-cls" type="button" title="تعديل اسم الشعبة" style="background:#e2e8f0;border:none;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:bold;cursor:pointer;">✏️ تسمية</button>
-              <button id="sa-delete-cls" type="button" title="حذف هذه الشعبة" style="background:#fee2e2;color:#991b1b;border:none;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:bold;cursor:pointer;">🗑️ حذف</button>
+              <button id="sa-rename-cls" type="button" style="background:#e2e8f0;border:none;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:bold;cursor:pointer;">✏️ تعديل</button>
+              <button id="sa-delete-cls" type="button" style="background:#fee2e2;color:#991b1b;border:none;padding:2px 6px;border-radius:5px;font-size:10px;font-weight:bold;cursor:pointer;">🗑️ حذف</button>
             </div>
           </div>
           <select id="sa-class-sel" style="width:100%;padding:6px;border:1px solid #0d9488;border-radius:7px;font-size:12px;font-weight:bold;color:#0f766e;margin-top:3px;background:#f8fafc;"></select>
@@ -145,9 +148,9 @@
         </div>
 
         <!-- قائمة الطلاب -->
-        <div id="sa-students-area" style="max-height:190px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:9px;padding:6px;margin-bottom:9px;background:#fff;">
+        <div id="sa-students-area" style="max-height:185px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:9px;padding:6px;margin-bottom:9px;background:#fff;">
           <div style="text-align:center;color:#64748b;padding:12px;">
-            افتح <b>سجلات متابعة الفصول</b> أو <b>رصد الغياب</b> لأي شعبة (1 أو 2 أو 3) وسيتم حفظها باسمها المستقل.
+            افتح <b>سجلات متابعة الفصول</b> أو <b>رصد الغياب</b>، حدد رمز الفصل (1 أو أ) في الأعلى، واضغط زر الاستيراد.
           </div>
         </div>
 
@@ -169,9 +172,9 @@
 
     document.body.appendChild(box);
 
-    document.getElementById('sa-v9-head').onclick = () => {
-      const b = document.getElementById('sa-v9-body');
-      const t = document.getElementById('sa-v9-toggle');
+    document.getElementById('sa-v10-head').onclick = () => {
+      const b = document.getElementById('sa-v10-body');
+      const t = document.getElementById('sa-v10-toggle');
       const hide = b.style.display !== 'none';
       b.style.display = hide ? 'none' : 'block';
       t.textContent = hide ? '+' : '—';
@@ -190,56 +193,7 @@
     smartExtractFromCurrentScreen(false);
   }
 
-  // 3. دالة ذكية لاستخراج اسم الصف ورقم الشعبة بدقة (ثالث ثانوي 1، ثالث ثانوي 2، ثالث ثانوي 3...)
-  function detectExactSectionTitle(studentCount, firstStudentName) {
-    // أ) جمع كافة الخيارات المحددة في جميع القوائم المنسدلة بالصفحة (المرحلة + الصف + رقم الشعبة)
-    const activeDropdowns = Array.from(document.querySelectorAll('select'))
-      .filter(s => !s.id.startsWith('sa-') && s.options.length > 0)
-      .map(s => s.options[s.selectedIndex]?.textContent.trim())
-      .filter(t => t && !t.includes('اختر') && !t.includes('الكل') && !t.includes('حاضر') && !t.includes('غائب') && !t.includes('متأخر'));
-
-    // ب) البحث في عناوين الصفحة وشاراتها عن نصوص مثل: "ثالث ثانوي 1" أو "شعبة 2" أو "فصل 3"
-    const headerCandidates = Array.from(document.querySelectorAll('h1, h2, h3, h4, .card-title, .page-title, .badge, .breadcrumb li, label, span'))
-      .map(el => el.innerText?.trim().replace(/\s+/g, ' '))
-      .filter(t => t && t.length >= 4 && t.length <= 55 && (
-        /(أول|ثاني|ثالث)\s*(متوسط|ثانوي)\s*[-/\\]?\s*\d+/.test(t) ||
-        /(شعبة|فصل|الشعبة)\s*[:\-]?\s*\d+/.test(t)
-      ));
-
-    let rawLabel = '';
-    if (headerCandidates.length > 0) {
-      rawLabel = headerCandidates[0];
-    } else if (activeDropdowns.length > 0) {
-      // دمج جميع القوائم المنسدلة (بما فيها القائمة الثالثة الخاصة برقم الشعبة 1 أو 2 أو 3)
-      rawLabel = activeDropdowns.join(' - ');
-    } else {
-      rawLabel = (document.querySelector('h1, h2, h3, .card-title')?.innerText || 'فصل دراسي').trim().replace(/\s+/g, ' ');
-    }
-
-    // ج) إذا لم يحتوي العنوان على رقم شعبة صريح وكان هناك فصل محفوظ بنفس الاسم لطلاب مختلفين، نميّزه تلقائياً برقم تسلسلي
-    const existingKeys = Object.keys(smartDB.classes);
-    for (const key of existingKeys) {
-      const savedObj = smartDB.classes[key];
-      const savedStudents = Array.isArray(savedObj) ? savedObj : savedObj.students;
-      // إذا تطابق أول طالب تماماً فهذه هي نفس الشعبة، نحدّثها بنفس المفتاح
-      if (savedStudents && savedStudents[0] === firstStudentName && savedStudents.length === studentCount) {
-        return key;
-      }
-    }
-
-    // إذا كان الاسم مكرراً لطلاب مختلفين (شعبة جديدة بدون رقم ظاهر)، نضيف رقم الشعبة تلقائياً (شعبة 1، شعبة 2...)
-    if (smartDB.classes[rawLabel]) {
-      let counter = 2;
-      while (smartDB.classes[`${rawLabel} (شعبة ${counter})`]) {
-        counter++;
-      }
-      return `${rawLabel} (شعبة ${counter})`;
-    }
-
-    return rawLabel;
-  }
-
-  // 4. المحرك الذكي لاستخراج أسماء الطلاب من الصفحة الحالية
+  // 3. استخراج طلاب الفصل وربطهم برمز/رقم الفصل المدخل (مثل: الرياضيات - فصل 1 أو فصل أ)
   function smartExtractFromCurrentScreen(isManualClick) {
     const msgEl = document.getElementById('sa-sync-msg');
     const allTables = Array.from(document.querySelectorAll('table'));
@@ -274,17 +228,25 @@
 
     if (bestStudentList.length >= 2) {
       const uniqueStudents = [...new Set(bestStudentList)];
-      const exactClassTitle = detectExactSectionTitle(uniqueStudents.length, uniqueStudents[0]);
+      const stageVal = document.getElementById('sa-stage-sel')?.value || 'ثانوي';
+      const subjVal = document.getElementById('sa-subj-sel')?.value || 'الرياضيات';
+      let codeVal = (document.getElementById('sa-section-code')?.value || '').trim();
 
-      // اكتشاف المرحلة والمادة تلقائياً
-      const pageText = document.body.innerText;
-      const detectedStage = (exactClassTitle.includes('متوسط') || pageText.includes('المتوسطة')) ? 'متوسط' : 'ثانوي';
-      const detectedSubj = SAUDI_SUBJECTS.find(s => exactClassTitle.includes(s) || pageText.includes(s)) || document.getElementById('sa-subj-sel')?.value || 'الرياضيات';
+      // إذا لم يكتب المعلم رمزاً يدوياً أثناء الاستيراد التلقائي، نحاول التقاط الرقم/الرمز من الصفحة أو نميزه
+      if (!codeVal) {
+        const pageMatch = document.body.innerText.match(/(?:شعبة|فصل|الشعبة)\s*[:\-]?\s*([0-9أ-يA-Za-z]+)/);
+        codeVal = pageMatch ? pageMatch[1] : '1';
+      }
 
-      smartDB.classes[exactClassTitle] = {
+      // تكوين اسم فريد وواضح للفصل: مثلاً "الرياضيات - فصل (1)" أو "الرياضيات - فصل (أ)"
+      const formattedKey = `${subjVal} - فصل (${codeVal})`;
+
+      // حفظ البيانات في القاعدة المحلية دون تعارض مع الفصول الأخرى
+      smartDB.classes[formattedKey] = {
         students: uniqueStudents,
-        stage: detectedStage,
-        subject: detectedSubj
+        stage: stageVal,
+        subject: subjVal,
+        sectionCode: codeVal
       };
       smartDB.lastSync = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
       localStorage.setItem(STORAGE_KEY, JSON.stringify(smartDB));
@@ -292,10 +254,10 @@
       livePageRows = matchedRows;
       matchedRows.forEach(r => applyToMadrasatiRow(r, true));
 
-      refreshClassDropdown(exactClassTitle);
+      refreshClassDropdown(formattedKey);
       if (msgEl) {
         msgEl.style.color = '#065f46';
-        msgEl.textContent = `✅ تم حفظ "${exactClassTitle}" (${uniqueStudents.length} طالب) دون تعارض!`;
+        msgEl.textContent = `✅ تم حفظ "${formattedKey}" (${uniqueStudents.length} طالب) بنجاح!`;
       }
     } else if (isManualClick && msgEl) {
       msgEl.style.color = '#b45309';
@@ -308,7 +270,7 @@
     if (!sel) return;
     const keys = Object.keys(smartDB.classes);
     if (keys.length === 0) {
-      sel.innerHTML = '<option value="">-- بانتظار فتح أي شعبة لسحب الطلاب --</option>';
+      sel.innerHTML = '<option value="">-- بانتظار استيراد الفصول --</option>';
       return;
     }
     sel.innerHTML = keys.map(k => {
@@ -334,6 +296,7 @@
     if (!Array.isArray(entry)) {
       if (entry.stage && document.getElementById('sa-stage-sel')) document.getElementById('sa-stage-sel').value = entry.stage;
       if (entry.subject && document.getElementById('sa-subj-sel')) document.getElementById('sa-subj-sel').value = entry.subject;
+      if (entry.sectionCode && document.getElementById('sa-section-code')) document.getElementById('sa-section-code').value = entry.sectionCode;
     }
 
     activeStudentsList = names.map((name, i) => ({
@@ -348,12 +311,17 @@
     const sel = document.getElementById('sa-class-sel');
     const oldName = sel?.value;
     if (!oldName || !smartDB.classes[oldName]) return;
-    const newName = prompt('اكتب الاسم المميّز لهذه الشعبة (مثال: ثالث ثانوي 1 - رياضيات):', oldName);
-    if (newName && newName.trim() && newName.trim() !== oldName) {
-      smartDB.classes[newName.trim()] = smartDB.classes[oldName];
-      delete smartDB.classes[oldName];
+    const newCode = prompt('أدخل رقم أو رمز الفصل الجديد (مثال: 1 أو 2 أو أ أو ب):', smartDB.classes[oldName].sectionCode || '');
+    if (newCode && newCode.trim()) {
+      const subj = smartDB.classes[oldName].subject || document.getElementById('sa-subj-sel')?.value || 'الرياضيات';
+      const newKey = `${subj} - فصل (${newCode.trim()})`;
+      smartDB.classes[newKey] = {
+        ...smartDB.classes[oldName],
+        sectionCode: newCode.trim()
+      };
+      if (newKey !== oldName) delete smartDB.classes[oldName];
       localStorage.setItem(STORAGE_KEY, JSON.stringify(smartDB));
-      refreshClassDropdown(newName.trim());
+      refreshClassDropdown(newKey);
     }
   }
 
@@ -373,13 +341,13 @@
     if (!area || activeStudentsList.length === 0) return;
 
     area.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v9-row" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1px solid ${st.present ? '#a7f3d0' : '#fecaca'};cursor:pointer;">
+      <div class="sa-v10-row" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;margin-bottom:4px;border-radius:7px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1px solid ${st.present ? '#a7f3d0' : '#fecaca'};cursor:pointer;">
         <span style="font-size:12px;font-weight:bold;color:#1e293b;">${idx + 1}. ${st.name}</span>
         <input type="checkbox" ${st.present ? 'checked' : ''} style="width:18px;height:18px;accent-color:#0d9488;cursor:pointer;">
       </div>
     `).join('');
 
-    area.querySelectorAll('.sa-v9-row').forEach(el => {
+    area.querySelectorAll('.sa-v10-row').forEach(el => {
       el.onclick = () => {
         const i = Number(el.getAttribute('data-i'));
         activeStudentsList[i].present = !activeStudentsList[i].present;
@@ -421,7 +389,7 @@
   function commitAttendanceToMadrasati() {
     const hasLiveControls = livePageRows.some(r => r && r.querySelector('select, input[type="radio"]'));
     if (!hasLiveControls) {
-      alert('تم حفظ الشعبة وطلابها بنجاح! لإثبات الغياب رسمياً في مدرستي، افتح الحصة من "الجدول الدراسي" ← "رصد الغياب" واضغط هذا الزر.');
+      alert('تم حفظ الفصل ورمزه بنجاح! لإثبات الغياب رسمياً في مدرستي، افتح الحصة من "الجدول الدراسي" ← "رصد الغياب" واضغط هذا الزر.');
       return;
     }
     const saveBtn = Array.from(document.querySelectorAll('button, input[type="submit"], a.btn')).find(
@@ -440,7 +408,7 @@
     const filtered = activeStudentsList.filter(s => mode === 'present' ? s.present : mode === 'absent' ? !s.present : true);
     const stage = document.getElementById('sa-stage-sel')?.value || '';
     const subj = document.getElementById('sa-subj-sel')?.value || '';
-    const cls = document.getElementById('sa-class-sel')?.value || '';
+    const code = document.getElementById('sa-section-code')?.value || '';
     const today = new Date().toLocaleDateString('ar-SA');
 
     const w = window.open('', '_blank', 'width=800,height=600');
@@ -448,14 +416,17 @@
       <html lang="ar" dir="rtl">
       <head><title>${titles[mode]}</title>
       <style>
-        body{font-family:Tahoma,sans-serif;padding:22px;} h2{text-align:center;color:#0f766e;margin-bottom:4px;}
-        .info{text-align:center;font-size:13px;color:#334155;margin-bottom:14px;}
+        body{font-family:Tahoma,sans-serif;padding:22px;} h2{text-align:center;color:#0f766e;margin-bottom:6px;}
+        .info{text-align:center;font-size:14px;color:#1e293b;margin-bottom:14px;background:#f8fafc;padding:8px;border:1px solid #cbd5e1;border-radius:8px;}
         table{width:100%;border-collapse:collapse;} th,td{border:1px solid #cbd5e1;padding:8px;text-align:right;font-size:13px;}
         th{background:#0f766e;color:#fff;} .sig{margin-top:20px;text-align:center;font-weight:bold;color:#0f766e;font-size:12px;}
       </style></head>
       <body>
         <h2>${titles[mode]}</h2>
-        <div class="info">المرحلة: ${stage} • المادة: ${subj} • الصف والشعبة: <b>${cls}</b><br>التاريخ: ${today} • العدد: (${filtered.length})</div>
+        <div class="info">
+          المرحلة: <b>${stage}</b> &nbsp;|&nbsp; المادة: <b>${subj}</b> &nbsp;|&nbsp; الفصل: <b>فصل (${code})</b><br>
+          التاريخ: ${today} &nbsp;|&nbsp; العدد: (${filtered.length}) طالب
+        </div>
         <table><thead><tr><th style="width:45px;">م</th><th>اسم الطالب</th><th style="width:110px;">الحالة</th></tr></thead>
         <tbody>${filtered.map((s, i) => `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.present ? 'حاضر' : 'غائب'}</td></tr>`).join('')}</tbody></table>
         <div class="sig">أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي</div>
@@ -465,12 +436,7 @@
     w.document.close();
   }
 
-  let scanTimer = null;
   window.addEventListener('load', buildFloatingUI);
-  const domObserver = new MutationObserver(() => {
-    buildFloatingUI();
-    clearTimeout(scanTimer);
-    scanTimer = setTimeout(() => smartExtractFromCurrentScreen(false), 900);
-  });
+  const domObserver = new MutationObserver(() => buildFloatingUI());
   domObserver.observe(document.body, { childList: true, subtree: true });
 })();
