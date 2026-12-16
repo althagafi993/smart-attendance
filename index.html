@@ -11,7 +11,7 @@
       background: #f1f5f9;
       color: #1e293b;
       margin: 0;
-      padding: 18px;
+      padding: 16px;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -19,7 +19,7 @@
     }
     .box {
       width: 100%;
-      max-width: 560px;
+      max-width: 580px;
       background: #ffffff;
       border-radius: 20px;
       border: 2.5px solid #0d9488;
@@ -29,77 +29,74 @@
     .header {
       background: linear-gradient(135deg, #0d9488, #0f766e);
       color: #ffffff;
-      padding: 22px 20px;
+      padding: 20px;
       text-align: center;
     }
-    .header h1 {
-      margin: 0;
-      font-size: 24px;
-    }
-    .header p {
-      margin: 6px 0 0;
-      font-size: 14px;
-      opacity: 0.95;
-    }
+    .header h1 { margin: 0; font-size: 24px; }
+    .header p { margin: 6px 0 0; font-size: 14px; opacity: 0.95; }
     .body {
-      padding: 20px;
+      padding: 18px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .section {
       border-radius: 15px;
-      padding: 16px;
+      padding: 15px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
-    .apple {
-      background: #f0fdfa;
-      border: 2px solid #5eead4;
-    }
-    .android {
-      background: #f8fafc;
-      border: 2px solid #cbd5e1;
-    }
+    .apple { background: #f0fdfa; border: 2px solid #5eead4; }
+    .android { background: #f8fafc; border: 2px solid #cbd5e1; }
+    .universal { background: #fffbeb; border: 2px solid #fcd34d; }
     .sec-title {
       font-weight: bold;
-      font-size: 17px;
+      font-size: 16.5px;
       color: #0f766e;
-      margin-bottom: 2px;
     }
-    .android .sec-title {
-      color: #1e293b;
-    }
+    .android .sec-title { color: #1e293b; }
+    .universal .sec-title { color: #92400e; }
     .btn {
       display: block;
+      width: 100%;
       text-align: center;
       text-decoration: none;
       font-weight: bold;
-      font-size: 15.5px;
-      padding: 13px 16px;
-      border-radius: 12px;
-      transition: opacity 0.2s;
+      font-size: 15px;
+      padding: 12px 14px;
+      border-radius: 11px;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
     }
     .btn:active { opacity: 0.85; }
-    .btn-ext-apple {
-      background: #0f172a;
-      color: #ffffff;
-    }
-    .btn-ext-android {
-      background: #334155;
-      color: #ffffff;
-    }
-    .btn-script {
-      background: #0d9488;
-      color: #ffffff;
-    }
+    .btn-dark { background: #0f172a; color: #ffffff; }
+    .btn-slate { background: #334155; color: #ffffff; }
+    .btn-teal { background: #0d9488; color: #ffffff; }
+    .btn-amber { background: #d97706; color: #ffffff; }
     .btn-madrasati {
       background: linear-gradient(135deg, #0f766e, #115e59);
       color: #ffffff;
-      font-size: 17.5px;
-      padding: 15px;
+      font-size: 17px;
+      padding: 14px;
       box-shadow: 0 5px 15px rgba(15, 118, 110, 0.28);
+    }
+    .bookmarklet-box {
+      background: #ffffff;
+      border: 1.5px dashed #d97706;
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      font-size: 13px;
+      color: #78350f;
+    }
+    .status-msg {
+      text-align: center;
+      font-size: 13.5px;
+      font-weight: bold;
+      color: #065f46;
+      display: none;
     }
     .footer {
       text-align: center;
@@ -120,26 +117,42 @@
     </div>
 
     <div class="body">
-      <!-- أنظمة أبل -->
+      <!-- 1. أنظمة أبل -->
       <div class="section apple">
-        <div class="sec-title">🍎 أنظمة أبل (iPhone / iPad)</div>
-        <a class="btn btn-ext-apple" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank">
+        <div class="sec-title">🍎 أنظمة أبل (iPhone / iPad — Safari)</div>
+        <a class="btn btn-dark" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank">
           1️⃣ تثبيت أداة الملحقات المجانية (Userscripts)
         </a>
-        <a class="btn btn-script" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
-          2️⃣ تثبيت أداة التحضير الذكي
+        <button id="copy-apple-code-btn" type="button" class="btn btn-teal">
+          2️⃣ نسخ كود أداة التحضير الذكي (للصقه في تطبيق Userscripts)
+        </button>
+        <div id="apple-copy-status" class="status-msg">✅ تم نسخ كود الأداة! افتح تطبيق Userscripts واضغط (+) ثم الصق الكود.</div>
+      </div>
+
+      <!-- 2. أنظمة أندرويد والكمبيوتر -->
+      <div class="section android">
+        <div class="sec-title">🤖 أنظمة أندرويد (Edge / Kiwi) والكمبيوتر (Chrome)</div>
+        <a class="btn btn-slate" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank">
+          1️⃣ تثبيت أداة الملحقات (Tampermonkey)
+        </a>
+        <a class="btn btn-teal" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
+          2️⃣ تثبيت أداة التحضير الذكي مباشرة
         </a>
       </div>
 
-      <!-- أنظمة أندرويد -->
-      <div class="section android">
-        <div class="sec-title">🤖 أنظمة أندرويد (Android)</div>
-        <a class="btn btn-ext-android" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank">
-          1️⃣ تثبيت أداة الملحقات (Tampermonkey)
-        </a>
-        <a class="btn btn-script" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
-          2️⃣ تثبيت أداة التحضير الذكي
-        </a>
+      <!-- 3. التشغيل المباشر في جميع المتصفحات (Safari و Chrome أندرويد بدون إضافات) -->
+      <div class="section universal">
+        <div class="sec-title">⚡ تشغيل مباشر في أي متصفح (Safari / Chrome أندرويد) بدون إضافات</div>
+        <div class="bookmarklet-box">
+          احفظ الزر التالي في <b>المفضلة (Bookmarks)</b> أو اسحبه لشريط المفضلة، وعند فتح مدرستي اضغط عليه من المفضلة لتعمل الأداة فوراً:<br><br>
+          <a id="smart-bookmarklet-link" class="btn btn-amber" href="javascript:(function(){var s=document.createElement('script');s.src='https://althagafi993.github.io/smart-attendance/smart-attendance.user.js?t='+Date.now();document.body.appendChild(s);})();">
+            🚀 تشغيل أداة التحضير الذكي
+          </a>
+        </div>
+        <button id="copy-bookmarklet-btn" type="button" class="btn btn-dark">
+          📋 نسخ رابط التشغيل السريع لإضافته للمفضلة في الجوال
+        </button>
+        <div id="bm-copy-status" class="status-msg">✅ تم نسخ الرابط! الصقه كعنوان URL لأي صفحة في المفضلة.</div>
       </div>
 
       <!-- الانتقال الآمن إلى منصتي -->
@@ -152,5 +165,36 @@
       أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي
     </div>
   </div>
+
+  <script>
+    // نسخ كود السكريبت كاملاً للآيفون بضغطة واحدة دون فتح صفحة الأكواد الطويلة
+    document.getElementById('copy-apple-code-btn').onclick = async function () {
+      const btn = this;
+      const status = document.getElementById('apple-copy-status');
+      btn.textContent = '⏳ جاري جلب ونسخ الكود...';
+      try {
+        const res = await fetch('https://althagafi993.github.io/smart-attendance/smart-attendance.user.js?v=' + Date.now());
+        const code = await res.text();
+        await navigator.clipboard.writeText(code);
+        btn.textContent = '✅ تم نسخ كود أداة التحضير الذكي';
+        status.style.display = 'block';
+      } catch (e) {
+        btn.textContent = '2️⃣ نسخ كود أداة التحضير الذكي';
+        window.location.href = 'https://althagafi993.github.io/smart-attendance/smart-attendance.user.js';
+      }
+    };
+
+    // نسخ رابط التشغيل السريع للمفضلة في Safari و Chrome
+    document.getElementById('copy-bookmarklet-btn').onclick = async function () {
+      const bmHref = document.getElementById('smart-bookmarklet-link').getAttribute('href');
+      const status = document.getElementById('bm-copy-status');
+      try {
+        await navigator.clipboard.writeText(bmHref);
+        status.style.display = 'block';
+      } catch (e) {
+        prompt('انسخ الرابط التالي وضعه في المفضلة:', bmHref);
+      }
+    };
+  </script>
 </body>
 </html>
