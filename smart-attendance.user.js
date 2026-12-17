@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      40.0
-// @description  التسلسل المنطقي الصارم: مصغّرة عند دخول المنصة، تكبير عند اختيار المدرسة، تصغير عند الذهاب للجدول المدرسي، تكبير وجلب الطلاب عند اختيار الحصة، ونافذة نتيجة التحضير لمدة 5 ثوانٍ ثم تصغير تلقائي. تصميم: عبد الرحمن الثقفي.
+// @version      40.1
+// @description  التسلسل المنطقي الصارم: مصغّرة عند دخول المنصة، تكبير عند اختيار المدرسة، تصغير عند الذهاب للجدول المدرسي، تكبير وجلب الطلاب عند اختيار الحصة، إصلاح قراءة عنوان الدرس، ونافذة نتيجة التحضير لمدة 5 ثوانٍ ثم تصغير تلقائي. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
@@ -689,10 +689,13 @@
       lessonName = gradeMatch ? lessonAndGradeLine.replace(gradeMatch[0], '').trim() : lessonAndGradeLine.trim();
     }
 
-    if (!lessonName) {
+    if (!lessonName || lessonName === 'عنوان الدرس' || lessonName === 'اسم الدرس') {
       const lessonLabelIdx = lines.findIndex(l => l === 'عنوان الدرس' || l === 'اسم الدرس' || l.startsWith('عنوان الدرس:'));
       if (lessonLabelIdx !== -1) {
-        lessonName = lines[lessonLabelIdx].replace('عنوان الدرس:', '').trim() || (lines[lessonLabelIdx + 1] || '');
+        const inlineVal = lines[lessonLabelIdx].replace('عنوان الدرس:', '').replace('اسم الدرس:', '').trim();
+        lessonName = (inlineVal && inlineVal !== 'عنوان الدرس' && inlineVal !== 'اسم الدرس')
+          ? inlineVal
+          : (lines[lessonLabelIdx + 1] || '');
       }
     }
 
@@ -1078,11 +1081,13 @@
       if (foundRows.length === 0 && (inLessonPageNow || isLessonActive) && activeStudentsList.length === 0) {
         runProactiveRefreshButtonPress();
         const now = Date.now();
-        if ((now - lastAttendanceActionTime) > 1000) {
+        if ((now - lastAttendanceActionTime) > 800) {
           const opened = openLessonAttendanceSafely();
-          if (opened) {
-            lastAttendanceActionTime = now;
-          }
+          if (opened) lastAttendanceActionTime = now;
+        }
+        const statusEl = document.getElementById('sa-auto-status');
+        if (statusEl && statusEl.textContent.includes('جاري استيراد')) {
+          statusEl.textContent = '⏳ جاري انتظار تحميل قائمة الطلاب من المنصة... (تأكد من فتح تبويب الحضور والتحفيز إن تأخرت)';
         }
       }
 
