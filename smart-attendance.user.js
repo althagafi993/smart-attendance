@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      43.0
-// @description  إصلاح جذري لتأخير فتح الأداة بعد اكتمال تحميل الحصة (لمنع تعطيل ضغطة الحصة)، وقفل صارم يمنع ارتداد الأداة للتكبير بعد التصغير اليدوي. تصميم: عبد الرحمن الثقفي.
+// @version      44.0
+// @description  اكتشاف نافذة سبب التحضير المتأخر وتصغير الأداة فوراً للسماح للمعلم بإدخال السبب وتثبيت التحضير رسمياً قبل إظهار رسالة النجاح والعودة للجدول. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
@@ -31,10 +31,63 @@
     return (el.innerText || el.textContent || el.value || el.getAttribute('title') || el.getAttribute('aria-label') || '').trim();
   }
 
+  function isElementVisible(el) {
+    if (!el) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width > 20 && rect.height > 20;
+  }
+
+  // فحص ظهور نافذة/أيقونة سبب تأخير التحضير في أي مستند
+  function detectLateReasonModalInDoc(doc) {
+    if (!doc || !doc.body) return null;
+    const keywords = [
+      'سبب التأخير', 'سبب التحضير', 'التحضير المتأخر', 'تأخير التحضير',
+      'مبرر التأخير', 'سبب عدم', 'ادخل السبب', 'أدخل السبب', 'ملاحظة التأخير', 'سبب التأخر'
+    ];
+
+    // 1) فحص النوافذ المنبثقة الشائعة (Bootstrap Modal / SweetAlert / Dialog)
+    const modalSelectors = [
+      '.modal.show', '.modal.in', '[role="dialog"]', '.swal2-container',
+      '.sweet-alert', '.bootbox', '.ui-dialog', '.popup', '.dialog'
+    ];
+    for (const sel of modalSelectors) {
+      const modals = Array.from(doc.querySelectorAll(sel));
+      for (const m of modals) {
+        if (m.closest && (m.closest('#sa-v44-app') || m.closest('#sa-v44-result-toast') || m.closest('#sa-v44-late-banner'))) continue;
+        if (!isElementVisible(m)) continue;
+        const txt = (m.innerText || '').trim();
+        const hasInput = Boolean(m.querySelector('textarea, input[type="text"], input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]), select'));
+        const hasKeyword = keywords.some(k => txt.includes(k));
+        if (hasKeyword || (hasInput && (txt.includes('تأخير') || txt.includes('متأخر') || txt.includes('سبب') || txt.includes('مبرر')))) {
+          return m;
+        }
+      }
+    }
+
+    // 2) فحص أي عنصر مرئي يحتوي على نص سبب التأخير وحقل إدخال
+    const allContainers = Array.from(doc.querySelectorAll('form, div, section')).filter(el => {
+      if (el.closest && (el.closest('#sa-v44-app') || el.closest('#sa-v44-result-toast') || el.closest('#sa-v44-late-banner'))) return false;
+      if (!isElementVisible(el)) return false;
+      const txt = (el.innerText || '').trim();
+      if (txt.length > 500 || txt.length < 4) return false;
+      return keywords.some(k => txt.includes(k));
+    });
+
+    for (const box of allContainers) {
+      if (box.querySelector('textarea, input[type="text"], select')) {
+        return box;
+      }
+    }
+
+    return null;
+  }
+
   function findSaveButtonInDoc(doc) {
     if (!doc) return null;
     const allBtns = Array.from(doc.querySelectorAll('button, input[type="submit"], input[type="button"], a.btn, a[role="button"]')).filter(el => {
-      if (el.closest && (el.closest('#sa-v43-app') || el.closest('#sa-v43-result-toast'))) return false;
+      if (el.closest && (el.closest('#sa-v44-app') || el.closest('#sa-v44-result-toast') || el.closest('#sa-v44-late-banner'))) return false;
       if (el.closest && el.closest('nav, aside, header, footer, .sidebar')) return false;
       return true;
     });
@@ -54,7 +107,7 @@
     if (matched) return matched;
 
     const formSubmit = doc.querySelector('form button[type="submit"], form input[type="submit"]');
-    if (formSubmit && !(formSubmit.closest && formSubmit.closest('#sa-v43-app'))) {
+    if (formSubmit && !(formSubmit.closest && formSubmit.closest('#sa-v44-app'))) {
       return formSubmit;
     }
 
@@ -89,7 +142,7 @@
   }
 
   function isStudentAttendanceRow(row) {
-    if (!row || (row.closest && row.closest('#sa-v43-app'))) return false;
+    if (!row || (row.closest && row.closest('#sa-v44-app'))) return false;
     if (row.closest && row.closest('nav, aside, header, footer, .sidebar, .main-menu')) return false;
 
     const text = (row.innerText || '').trim();
@@ -128,7 +181,7 @@
     const found = [];
 
     const strictRows = Array.from(doc.querySelectorAll('table tbody tr, table tr, .row, .list-group-item, .card'))
-      .filter(r => (!skipAppCheck ? !r.closest('#sa-v43-app') : true) && isStudentAttendanceRow(r));
+      .filter(r => (!skipAppCheck ? !r.closest('#sa-v44-app') : true) && isStudentAttendanceRow(r));
 
     for (const row of strictRows) {
       const name = extractCleanName(row);
@@ -139,7 +192,7 @@
 
     if (found.length > 0) return found;
 
-    const tables = Array.from(doc.querySelectorAll('table')).filter(t => !t.closest('#sa-v43-app') && !t.closest('nav, aside, .sidebar'));
+    const tables = Array.from(doc.querySelectorAll('table')).filter(t => !t.closest('#sa-v44-app') && !t.closest('nav, aside, .sidebar'));
     for (const tbl of tables) {
       const tblText = tbl.innerText || '';
       if (tblText.includes('الحصة الأولى') && tblText.includes('الحصة الثانية')) continue;
@@ -214,8 +267,8 @@
   // 1. وكيل الإطارات الفرعية (iframes)
   // =========================================================================
   if (!IS_TOP) {
-    if (window.saFrameAgentV43) return;
-    window.saFrameAgentV43 = true;
+    if (window.saFrameAgentV44) return;
+    window.saFrameAgentV44 = true;
 
     function scanFrameStudents(forceSend) {
       try {
@@ -237,41 +290,44 @@
         });
 
         if (list.length > 0) {
-          window.top.postMessage({ type: 'SA_V43_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
+          window.top.postMessage({ type: 'SA_V44_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
         }
+
+        const hasLateModal = Boolean(detectLateReasonModalInDoc(document));
+        window.top.postMessage({ type: 'SA_V44_LATE_MODAL_STATE', open: hasLateModal }, '*');
       } catch (e) {}
     }
 
     window.addEventListener('message', (ev) => {
       try {
         if (!ev.data || typeof ev.data !== 'object') return;
-        if (ev.data.type === 'SA_V43_FORCE_SCAN') {
+        if (ev.data.type === 'SA_V44_FORCE_SCAN') {
           scanFrameStudents(true);
-        } else if (ev.data.type === 'SA_V43_SET_STATE') {
+        } else if (ev.data.type === 'SA_V44_SET_STATE') {
           const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
           if (row) applyDomRowState(row, ev.data.present);
-        } else if (ev.data.type === 'SA_V43_SAVE') {
+        } else if (ev.data.type === 'SA_V44_SAVE') {
           const saveBtn = findSaveButtonInDoc(document);
           if (saveBtn) {
             saveBtn.click();
-            window.top.postMessage({ type: 'SA_V43_SAVE_CLICKED', success: true }, '*');
+            window.top.postMessage({ type: 'SA_V44_SAVE_CLICKED', success: true }, '*');
           } else {
             const hasRows = collectStudentsFromDocument(document, true).length > 0;
-            window.top.postMessage({ type: 'SA_V43_SAVE_CLICKED', success: hasRows }, '*');
+            window.top.postMessage({ type: 'SA_V44_SAVE_CLICKED', success: hasRows }, '*');
           }
         }
       } catch (e) {}
     });
 
-    setInterval(() => scanFrameStudents(false), 600);
+    setInterval(() => scanFrameStudents(false), 500);
     return;
   }
 
   // =========================================================================
   // 2. واجهة التطبيق الرئيسية في الصفحة العليا
   // =========================================================================
-  if (window.smartAttendanceV43) return;
-  window.smartAttendanceV43 = true;
+  if (window.smartAttendanceV44) return;
+  window.smartAttendanceV44 = true;
 
   function setStageState(key, val) {
     try {
@@ -308,15 +364,15 @@
     return null;
   }
 
-  const SCHOOL_SELECTED_KEY = 'sa_v43_school_selected';
-  const SCHOOL_EXPAND_AFTER_KEY = 'sa_v43_school_expand_after';
-  const LESSON_EXPAND_AFTER_KEY = 'sa_v43_lesson_expand_after';
-  const CLICKED_SLOT_DATA_KEY = 'sa_v43_clicked_slot_data';
-  const SCHEDULE_HIDDEN_KEY = 'sa_v43_schedule_hidden';
-  const LESSON_ACTIVE_KEY = 'sa_v43_lesson_active';
-  const MANUAL_LOCK_KEY = 'sa_v43_manual_lock'; // 'minimized' | 'full' | null
-  const ATTENDANCE_NAVIGATED_KEY = 'sa_v43_attendance_navigated';
-  const PENDING_SAVE_RESULT_KEY = 'sa_v43_pending_save_result';
+  const SCHOOL_SELECTED_KEY = 'sa_v44_school_selected';
+  const SCHOOL_EXPAND_AFTER_KEY = 'sa_v44_school_expand_after';
+  const LESSON_EXPAND_AFTER_KEY = 'sa_v44_lesson_expand_after';
+  const CLICKED_SLOT_DATA_KEY = 'sa_v44_clicked_slot_data';
+  const SCHEDULE_HIDDEN_KEY = 'sa_v44_schedule_hidden';
+  const LESSON_ACTIVE_KEY = 'sa_v44_lesson_active';
+  const MANUAL_LOCK_KEY = 'sa_v44_manual_lock'; // 'minimized' | 'full' | null
+  const ATTENDANCE_NAVIGATED_KEY = 'sa_v44_attendance_navigated';
+  const PENDING_SAVE_RESULT_KEY = 'sa_v44_pending_save_result';
 
   let memoryManualLock = getStageState(MANUAL_LOCK_KEY);
   let activeStudentsList = [];
@@ -325,6 +381,12 @@
   let currentUiMode = ''; // 'minimized' | 'full'
   let proactiveAutoClickedDone = false;
   let frameSaveClickedAck = false;
+
+  // متغيرات مراقبة نافذة سبب التحضير المتأخر
+  let waitingForLateReasonModal = false;
+  let lateReasonWatcherTimer = null;
+  let lateModalOpenInFrame = false;
+  let pendingCountsForToast = { present: 0, absent: 0 };
 
   const ALL_SAUDI_SUBJECTS = [
     "الرياضيات", "الرياضيات 1", "الرياضيات 2", "الرياضيات 3",
@@ -336,6 +398,38 @@
     "التربية الفنية", "التربية البدنية والدفاع عن النفس", "المهارات الحياتية والأسرية",
     "التفكير الناقد", "المعرفة المالية", "إدارة الأعمال", "المبادئ القانونية", "اللياقة والثقافة الصحية"
   ];
+
+  function detectAnyLateReasonModalOpen() {
+    if (detectLateReasonModalInDoc(document)) return true;
+    const iframes = Array.from(document.querySelectorAll('iframe'));
+    for (const f of iframes) {
+      try {
+        if (f.contentDocument && detectLateReasonModalInDoc(f.contentDocument)) return true;
+      } catch (e) {}
+    }
+    return lateModalOpenInFrame;
+  }
+
+  function showLateReasonBanner() {
+    if (document.getElementById('sa-v44-late-banner')) return;
+    const banner = document.createElement('div');
+    banner.id = 'sa-v44-late-banner';
+    banner.style.cssText = `
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 2147483647; background: #fef3c7; color: #92400e;
+      border: 2px solid #f59e0b; border-radius: 12px; padding: 10px 18px;
+      font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 14.5px; font-weight: bold;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.22); direction: rtl; text-align: center;
+      max-width: 92vw;
+    `;
+    banner.innerHTML = '⚠️ تم تصغير الأداة لتظهر لك نافذة <b>سبب التحضير المتأخر</b> — أدخل السبب واضغط <b>حفظ/تأكيد</b> لتثبيت التحضير رسمياً.';
+    (document.body || document.documentElement).appendChild(banner);
+  }
+
+  function hideLateReasonBanner() {
+    const b = document.getElementById('sa-v44-late-banner');
+    if (b) b.remove();
+  }
 
   function detectLessonContentOnPage() {
     const hrefLower = location.href.toLowerCase();
@@ -388,6 +482,13 @@
   }
 
   function navigateToSchedulePage() {
+    hideLateReasonBanner();
+    waitingForLateReasonModal = false;
+    if (lateReasonWatcherTimer) {
+      clearInterval(lateReasonWatcherTimer);
+      lateReasonWatcherTimer = null;
+    }
+
     setManualLock(null);
     setStageState(LESSON_ACTIVE_KEY, null);
     setStageState(LESSON_EXPAND_AFTER_KEY, null);
@@ -401,7 +502,7 @@
     applyUiMode('minimized');
 
     const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a => {
-      if (a.closest('#sa-v43-app')) return false;
+      if (a.closest('#sa-v44-app')) return false;
       const txt = (a.innerText || '').trim();
       const href = (a.getAttribute('href') || '').toLowerCase();
       return (txt === 'الجدول الدراسي' || txt.includes('الجدول الدراسي') || href.includes('schedule')) && !href.includes('lesson');
@@ -416,11 +517,12 @@
 
   function showAttendanceStatusPopup(isSuccess, subDetail, goScheduleAfter) {
     try {
-      const existing = document.getElementById('sa-v43-result-toast');
+      hideLateReasonBanner();
+      const existing = document.getElementById('sa-v44-result-toast');
       if (existing) existing.remove();
 
       const overlay = document.createElement('div');
-      overlay.id = 'sa-v43-result-toast';
+      overlay.id = 'sa-v44-result-toast';
       overlay.style.cssText = `
         position: fixed; inset: 0; z-index: 2147483647;
         background: rgba(15, 23, 42, 0.52);
@@ -449,7 +551,7 @@
             ${subDetail || ''}<br>
             <span style="font-size:12px;color:#64748b;">سيتم تصغير الأداة والعودة للجدول المدرسي بعد 5 ثوانٍ...</span>
           </div>
-          <button id="sa-v43-close-toast-btn" type="button" style="background:${btnBg};color:#ffffff;border:none;padding:10px 24px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer;width:100%;">
+          <button id="sa-v44-close-toast-btn" type="button" style="background:${btnBg};color:#ffffff;border:none;padding:10px 24px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer;width:100%;">
             الانتقال للجدول الآن
           </button>
         </div>
@@ -470,15 +572,49 @@
         }
       };
 
-      document.getElementById('sa-v43-close-toast-btn').onclick = closeAndGoFn;
+      document.getElementById('sa-v44-close-toast-btn').onclick = closeAndGoFn;
       overlay.onclick = (e) => { if (e.target === overlay) closeAndGoFn(); };
       setTimeout(closeAndGoFn, 5000);
     } catch (e) {}
   }
 
+  function startWatchingLateReasonModal(presentCount, absentCount) {
+    pendingCountsForToast = { present: presentCount, absent: absentCount };
+    waitingForLateReasonModal = true;
+    setManualLock('minimized');
+    applyUiMode('minimized');
+    showLateReasonBanner();
+
+    if (lateReasonWatcherTimer) clearInterval(lateReasonWatcherTimer);
+    lateReasonWatcherTimer = setInterval(() => {
+      if (!waitingForLateReasonModal) {
+        clearInterval(lateReasonWatcherTimer);
+        lateReasonWatcherTimer = null;
+        return;
+      }
+
+      const stillOpen = detectAnyLateReasonModalOpen();
+      if (!stillOpen) {
+        waitingForLateReasonModal = false;
+        clearInterval(lateReasonWatcherTimer);
+        lateReasonWatcherTimer = null;
+        hideLateReasonBanner();
+
+        const pageTxt = document.body ? (document.body.innerText || '') : '';
+        const hasError = pageTxt.includes('حدث خطأ') || pageTxt.includes('تعذر الحفظ') || pageTxt.includes('فشل الحفظ') || pageTxt.includes('غير مسموح');
+
+        if (hasError) {
+          showAttendanceStatusPopup(false, 'تعذر اعتماد الحضور بعد إدخال سبب التأخير، يرجى المحاولة مرة أخرى.', true);
+        } else {
+          showAttendanceStatusPopup(true, `الحاضرون: <b>${pendingCountsForToast.present}</b>  |  الغائبون: <b>${pendingCountsForToast.absent}</b>`, true);
+        }
+      }
+    }, 500);
+  }
+
   function expandPaginationIfPresent(doc) {
     try {
-      const selects = Array.from(doc.querySelectorAll('select')).filter(s => !s.closest('#sa-v43-app'));
+      const selects = Array.from(doc.querySelectorAll('select')).filter(s => !s.closest('#sa-v44-app'));
       for (const sel of selects) {
         const opts = Array.from(sel.options);
         const allOpt = opts.find(o => o.value === '-1' || o.text.includes('الكل') || o.text.includes('All') || Number(o.value) >= 100);
@@ -511,7 +647,7 @@
     ];
 
     const candidates = Array.from(document.querySelectorAll('a, button, span, div[onclick], [role="tab"]')).filter(el => {
-      if (el.closest('#sa-v43-app')) return false;
+      if (el.closest('#sa-v44-app')) return false;
       if (isInsideNavigationOrSidebar(el)) return false;
 
       const txt = getControlLabel(el);
@@ -568,7 +704,7 @@
 
     openLessonAttendanceSafely();
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V43_FORCE_SCAN' }, '*'); } catch (err) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V44_FORCE_SCAN' }, '*'); } catch (err) {}
     });
 
     evaluateCurrentStageAndMode(true);
@@ -590,7 +726,7 @@
   function onGlobalInteractionCapture(e) {
     try {
       const target = e.target;
-      if (!target || target.closest('#sa-v43-app') || target.closest('#sa-v43-result-toast')) return;
+      if (!target || target.closest('#sa-v44-app') || target.closest('#sa-v44-result-toast') || target.closest('#sa-v44-late-banner')) return;
 
       // 1) عند الضغط على "الجدول الدراسي" في المنصة -> تصغير الأداة آلياً وإلغاء أي قفل يدوي
       const clickedNav = target.closest('a, button');
@@ -609,8 +745,7 @@
         }
       }
 
-      // 2) عند اختيار الحصة من الجدول الدراسي -> لا تُكبّر الأداة لحظياً!
-      // نترك صفحة الحصة تفتح أولاً بسلام ثم نكبّر بعد 1.5 ثانية من فتحها
+      // 2) عند اختيار الحصة من الجدول الدراسي
       if (detectTimetablePageOnPage() || getStageState(SCHEDULE_HIDDEN_KEY) === '1') {
         const cell = target.closest('td, .fc-event, .schedule-item, .lesson-card, a[href], [onclick], .card, .box');
         if (cell && !isInsideNavigationOrSidebar(cell)) {
@@ -649,14 +784,12 @@
               ts: Date.now()
             }));
 
-            // كسر القفل اليدوي وتهيئة الانتظار حتى تفتح صفحة الحصة فعلياً
             setManualLock(null);
             setStageState(SCHOOL_SELECTED_KEY, '1');
             setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
             setStageState(SCHEDULE_HIDDEN_KEY, null);
             setStageState(ATTENDANCE_NAVIGATED_KEY, null);
             setStageState(LESSON_ACTIVE_KEY, '1');
-            // لا نكبّر هنا فوراً حتى لا نقطع ضغطة الحصة!
             setStageState(LESSON_EXPAND_AFTER_KEY, String(Date.now() + 1500));
             activeStudentsList = [];
             lastSignature = '';
@@ -766,7 +899,7 @@
   window.addEventListener('message', (ev) => {
     if (!ev.data || typeof ev.data !== 'object') return;
 
-    if (ev.data.type === 'SA_V43_STUDENTS' && Array.isArray(ev.data.students)) {
+    if (ev.data.type === 'SA_V44_STUDENTS' && Array.isArray(ev.data.students)) {
       const incoming = ev.data.students;
       const sig = incoming.map(s => s.name).join('|');
       if (!ev.data.force && sig === lastSignature && activeStudentsList.length === incoming.length) return;
@@ -782,23 +915,25 @@
 
       mapped.forEach(st => broadcastFrameState(st.frameIdx, true));
       populateStudentsAutomatically(mapped);
-    } else if (ev.data.type === 'SA_V43_SAVE_CLICKED') {
+    } else if (ev.data.type === 'SA_V44_SAVE_CLICKED') {
       if (ev.data.success) {
         frameSaveClickedAck = true;
       }
+    } else if (ev.data.type === 'SA_V44_LATE_MODAL_STATE') {
+      lateModalOpenInFrame = Boolean(ev.data.open);
     }
   });
 
   function broadcastFrameState(idx, present) {
     document.querySelectorAll('iframe').forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V43_SET_STATE', idx, present }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V44_SET_STATE', idx, present }, '*'); } catch (e) {}
     });
   }
 
   function applyUiMode(mode) {
-    const app = document.getElementById('sa-v43-app');
-    const miniCard = document.getElementById('sa-v43-mini-card');
-    const fullWrap = document.getElementById('sa-v43-full-wrap');
+    const app = document.getElementById('sa-v44-app');
+    const miniCard = document.getElementById('sa-v44-mini-card');
+    const fullWrap = document.getElementById('sa-v44-full-wrap');
     if (!app || !miniCard || !fullWrap) return;
 
     currentUiMode = mode;
@@ -843,10 +978,10 @@
     try {
       const targetRoot = document.body || document.documentElement;
       if (!targetRoot) return;
-      if (document.getElementById('sa-v43-app')) return;
+      if (document.getElementById('sa-v44-app')) return;
 
       const app = document.createElement('div');
-      app.id = 'sa-v43-app';
+      app.id = 'sa-v44-app';
       app.style.cssText = `
         position: fixed; bottom: 12px; left: 12px; z-index: 2147483647;
         width: auto; height: auto; border-radius: 14px;
@@ -857,7 +992,7 @@
       `;
 
       app.innerHTML = `
-        <div id="sa-v43-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:#ffffff;cursor:pointer;">
+        <div id="sa-v44-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:#ffffff;cursor:pointer;">
           <div style="display:flex;align-items:center;gap:8px;">
             <div style="background:rgba(255,255,255,0.2);padding:5px;border-radius:9px;display:flex;flex-shrink:0;">
               <svg width="22" height="22" viewBox="0 0 100 100" fill="#ffffff">
@@ -877,8 +1012,8 @@
           </button>
         </div>
 
-        <div id="sa-v43-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;box-sizing:border-box;">
-          <div id="sa-v43-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:8px;">
+        <div id="sa-v44-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;box-sizing:border-box;">
+          <div id="sa-v44-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:11px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;gap:8px;">
             <div style="display:flex;align-items:center;gap:10px;min-width:0;">
               <div style="background:rgba(255,255,255,0.18);padding:6px;border-radius:10px;display:flex;flex-shrink:0;">
                 <svg width="26" height="26" viewBox="0 0 100 100" fill="#ffffff">
@@ -900,7 +1035,7 @@
             </div>
           </div>
 
-          <div id="sa-v43-body" style="padding:12px 16px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;">
+          <div id="sa-v44-body" style="padding:12px 16px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:10px;-webkit-overflow-scrolling:touch;">
             
             <button id="sa-go-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:13px 12px;border-radius:12px;font-weight:bold;font-size:16px;cursor:pointer;box-shadow:0 4px 12px rgba(15,118,110,0.28);flex-shrink:0;">
               📅 استعراض الجدول المدرسي لاختيار الحصة
@@ -974,8 +1109,7 @@
 
       checkPendingPostReloadSaveResult();
 
-      // الفتح اليدوي -> يثبت على التكبير فوراً ولا يصغر إلا يدوياً أو عند الجدول المدرسي
-      document.getElementById('sa-v43-mini-card').onclick = (e) => {
+      document.getElementById('sa-v44-mini-card').onclick = (e) => {
         e.stopPropagation();
         setManualLock('full');
         setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
@@ -983,7 +1117,6 @@
         applyUiMode('full');
       };
 
-      // التصغير اليدوي -> قفل صارم يمنع الارتداد للتكبير تماماً حتى يضغط المستخدم فتح أو يختار حصة جديدة
       document.getElementById('sa-min-toggle-btn').onclick = (e) => {
         e.stopPropagation();
         e.preventDefault();
@@ -1018,6 +1151,12 @@
       const data = JSON.parse(raw);
       if (!data || (Date.now() - data.ts) > 20000) return;
 
+      // إذا كانت نافذة سبب التأخير مفتوحة بعد إعادة التحميل، لا نغلقها ولا نحول للجدول
+      if (detectAnyLateReasonModalOpen()) {
+        startWatchingLateReasonModal(data.present, data.absent);
+        return;
+      }
+
       const bodyTxt = document.body ? (document.body.innerText || '') : '';
       const hasErrorMsg = bodyTxt.includes('حدث خطأ') || bodyTxt.includes('فشل') || bodyTxt.includes('تعذر الحفظ') || bodyTxt.includes('غير مسموح');
 
@@ -1031,7 +1170,13 @@
 
   function evaluateCurrentStageAndMode(forceScan) {
     try {
-      if (!document.getElementById('sa-v43-app')) buildAppUI();
+      if (!document.getElementById('sa-v44-app')) buildAppUI();
+
+      // إذا كان المعلم في مرحلة إدخال سبب التحضير المتأخر، نبقي الأداة مصغّرة دائماً
+      if (waitingForLateReasonModal || detectAnyLateReasonModalOpen()) {
+        if (currentUiMode !== 'minimized') applyUiMode('minimized');
+        return;
+      }
 
       const hrefLower = location.href.toLowerCase();
       const pageText = document.body ? (document.body.innerText || '') : '';
@@ -1053,7 +1198,6 @@
       const waitingForSchoolPage = schoolExpandAfterTs > 0 && Date.now() < schoolExpandAfterTs;
       const waitingForLessonPage = lessonExpandAfterTs > 0 && Date.now() < lessonExpandAfterTs;
 
-      // القفل اليدوي له الأولوية المطلقة ولا يمكن كسره إلا باختيار حصة جديدة أو ضغطة يدوية
       if (manualLock === 'minimized') {
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
       } else if (manualLock === 'full') {
@@ -1149,7 +1293,7 @@
     activeStudentsList = studentsArray;
     setStageState(SCHEDULE_HIDDEN_KEY, null);
     setStageState(LESSON_ACTIVE_KEY, '1');
-    if (getManualLock() !== 'minimized' && currentUiMode !== 'full') {
+    if (getManualLock() !== 'minimized' && !waitingForLateReasonModal && currentUiMode !== 'full') {
       applyUiMode('full');
     }
 
@@ -1177,7 +1321,7 @@
     if (!box || activeStudentsList.length === 0) return;
 
     box.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v43-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;margin-bottom:7px;border-radius:11px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1.5px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
+      <div class="sa-v44-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:11px 13px;margin-bottom:7px;border-radius:11px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1.5px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
         <div style="display:flex;align-items:center;gap:9px;min-width:0;">
           <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:27px;height:27px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:bold;flex-shrink:0;">
             ${idx + 1}
@@ -1193,7 +1337,7 @@
       </div>
     `).join('');
 
-    box.querySelectorAll('.sa-v43-student-card').forEach(card => {
+    box.querySelectorAll('.sa-v44-student-card').forEach(card => {
       card.onclick = (e) => {
         e.stopPropagation();
         const i = Number(card.getAttribute('data-i'));
@@ -1223,7 +1367,7 @@
     frameSaveClickedAck = false;
     const iframes = Array.from(document.querySelectorAll('iframe'));
     iframes.forEach(f => {
-      try { f.contentWindow.postMessage({ type: 'SA_V43_SAVE' }, '*'); } catch (e) {}
+      try { f.contentWindow.postMessage({ type: 'SA_V44_SAVE' }, '*'); } catch (e) {}
     });
 
     const docsToScan = [document];
@@ -1242,7 +1386,7 @@
     if (saveBtn) {
       if (statusEl) {
         statusEl.style.color = '#065f46';
-        statusEl.textContent = '⏳ جاري حفظ الغياب رسمياً والتحقق من النتيجة...';
+        statusEl.textContent = '⏳ جاري حفظ الغياب رسمياً والتحقق من ظهور نافذة سبب التأخير...';
       }
 
       setStageState(PENDING_SAVE_RESULT_KEY, JSON.stringify({
@@ -1264,7 +1408,14 @@
           return;
         }
 
+        // ننتظر 1.4 ثانية لفحص ما إذا ظهرت نافذة سبب تأخير التحضير
         setTimeout(() => {
+          if (detectAnyLateReasonModalOpen()) {
+            setStageState(PENDING_SAVE_RESULT_KEY, null);
+            startWatchingLateReasonModal(presentCount, absentCount);
+            return;
+          }
+
           setStageState(PENDING_SAVE_RESULT_KEY, null);
           const pageTxt = document.body ? (document.body.innerText || '') : '';
           const hasError = pageTxt.includes('حدث خطأ') || pageTxt.includes('تعذر الحفظ') || pageTxt.includes('فشل الحفظ') || pageTxt.includes('غير مسموح');
@@ -1282,10 +1433,15 @@
             }
             showAttendanceStatusPopup(true, `الحاضرون: <b>${presentCount}</b>  |  الغائبون: <b>${absentCount}</b>`, true);
           }
-        }, 1000);
+        }, 1400);
       }, 180);
     } else {
       setTimeout(() => {
+        if (detectAnyLateReasonModalOpen()) {
+          startWatchingLateReasonModal(presentCount, absentCount);
+          return;
+        }
+
         const hasFrameStudents = activeStudentsList.some(s => s.fromFrame);
         if (frameSaveClickedAck || hasFrameStudents || iframes.length > 0) {
           if (statusEl) {
@@ -1300,7 +1456,7 @@
           }
           showAttendanceStatusPopup(false, 'لم يتم العثور على زر الحفظ الرسمي في منصة مدرستي. تأكد من فتح قائمة الحضور.', true);
         }
-      }, 450);
+      }, 700);
     }
   }
 
