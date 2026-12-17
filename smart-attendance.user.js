@@ -1,12 +1,11 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.1
-// @description  إصلاح تنقل الأسابيع (داخل الجدول فقط) وإصلاح استيراد الطلاب من الحصص غير المحضرة (شامل iframes). تصميم: عبد الرحمن الثقفي.
+// @version      51.2
+// @description  نسخة 51 المستقرة + إصلاح اختفاء الأداة + حصر تنقل الأسابيع داخل الجدول فقط + استيراد الطلاب الشامل. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
-// @run-at       document-end
 // @allFrames    true
 // @grant        none
 // ==/UserScript==
@@ -15,6 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
+  if (IS_TOP) console.log('[SmartAttendance 51.2] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -477,7 +477,6 @@
     return null;
   }
 
-  // إصلاح جذري: البحث عن سهم الأسبوع داخل حاوية الجدول الدراسي فقط ومنع الضغط على صور أو سلايدر خارجي
   function clickMadrasatiWeekArrow(direction) {
     const scope = findTimetableContainer();
     if (!scope) return false;
@@ -1273,6 +1272,7 @@
       `;
 
       targetRoot.appendChild(app);
+      console.log('[SmartAttendance 51.2] UI mounted.');
 
       ['pointerup', 'touchend', 'click'].forEach(evName => {
         document.getElementById('sa-v51-mini-card').addEventListener(evName, handleManualExpand);
@@ -1329,7 +1329,9 @@
 
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
-    } catch (err) {}
+    } catch (err) {
+      console.error('[SmartAttendance 51.2] buildAppUI error:', err);
+    }
   }
 
   function checkPendingPostReloadSaveResult() {
@@ -1427,7 +1429,9 @@
           populateStudentsAutomatically(foundRows);
         }
       }
-    } catch (e) {}
+    } catch (e) {
+      console.error('[SmartAttendance 51.2] evaluate error:', e);
+    }
   }
 
   function populateStudentsAutomatically(studentsArray) {
