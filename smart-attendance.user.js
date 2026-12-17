@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      41.0
-// @description  التسلسل المنطقي الصارم مع ثبات الفتح والإغلاق اليدوي: مصغرة عند دخول المنصة، تكبير بعد اختيار المدرسة، تصغير عند الجدول المدرسي، تكبير وجلب الطلاب بالضغط الاستباقي على الحضور والتحفيز عند اختيار الحصة، ونافذة نتيجة التحضير 5 ثوانٍ ثم تصغير والانتقال الآلي للجدول المدرسي. تصميم: عبد الرحمن الثقفي.
+// @version      41.1
+// @description  إصلاح تأخير التكبير بعد اختيار المدرسة (انتظار تحميل صفحة المدرسة أولاً ثم 2.5 ثانية قبل التكبير)، مع ثبات الفتح والإغلاق اليدوي والتسلسل المنطقي الصارم. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
@@ -301,6 +301,7 @@
   }
 
   const SCHOOL_SELECTED_KEY = 'sa_v41_school_selected';
+  const SCHOOL_EXPAND_AFTER_KEY = 'sa_v41_school_expand_after'; // وقت السماح بالتكبير بعد تحميل صفحة المدرسة
   const CLICKED_SLOT_DATA_KEY = 'sa_v41_clicked_slot_data';
   const SCHEDULE_HIDDEN_KEY = 'sa_v41_schedule_hidden';
   const LESSON_ACTIVE_KEY = 'sa_v41_lesson_active';
@@ -372,6 +373,7 @@
     setStageState(LESSON_ACTIVE_KEY, null);
     setStageState(ATTENDANCE_NAVIGATED_KEY, null);
     setStageState(SCHEDULE_HIDDEN_KEY, '1');
+    setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
     lastAttendanceActionTime = 0;
     lastSignature = '';
     activeStudentsList = [];
@@ -392,7 +394,6 @@
     }
   }
 
-  // نافذة نتيجة التحضير لمدة 5 ثوانٍ بالضبط ثم تصغير الأداة والذهاب للجدول المدرسي آلياً
   function showAttendanceStatusPopup(isSuccess, subDetail, goScheduleAfter) {
     try {
       const existing = document.getElementById('sa-v41-result-toast');
@@ -580,6 +581,7 @@
           setStageState(MANUAL_LOCK_KEY, null);
           setStageState(LESSON_ACTIVE_KEY, null);
           setStageState(SCHEDULE_HIDDEN_KEY, '1');
+          setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
           proactiveAutoClickedDone = false;
           applyUiMode('minimized');
           return;
@@ -625,9 +627,9 @@
               ts: Date.now()
             }));
 
-            // عند اختيار الحصة: نكسر أي قفل تصغير يدوي ونكبّر الأداة تلقائياً
             setStageState(MANUAL_LOCK_KEY, null);
             setStageState(SCHOOL_SELECTED_KEY, '1');
+            setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
             setStageState(SCHEDULE_HIDDEN_KEY, null);
             setStageState(ATTENDANCE_NAVIGATED_KEY, null);
             setStageState(LESSON_ACTIVE_KEY, '1');
@@ -641,7 +643,7 @@
         }
       }
 
-      // 3) عند اختيار المدرسة / المرحلة -> تكبير الأداة تلقائياً
+      // 3) عند الضغط على اختيار المدرسة -> لا نكبّر لحظياً! ننتظر تحميل صفحة المدرسة + 2.5 ثانية
       const clickable = target.closest('a, button, .card, [onclick], label, tr, li');
       if (clickable) {
         const txt = (clickable.innerText || '').trim();
@@ -655,7 +657,8 @@
           setStageState(SCHEDULE_HIDDEN_KEY, null);
           setStageState(LESSON_ACTIVE_KEY, null);
           setStageState(ATTENDANCE_NAVIGATED_KEY, null);
-          applyUiMode('full');
+          // تأجيل التكبير لمدة 2.5 ثانية حتى تنتقل الصفحة وتُفتح صفحة المدرسة بسلاسة
+          setStageState(SCHOOL_EXPAND_AFTER_KEY, String(Date.now() + 2500));
         }
       }
     } catch (e) {}
@@ -949,16 +952,16 @@
 
       checkPendingPostReloadSaveResult();
 
-      // الفتح اليدوي -> يثبت على وضع التكبير
       document.getElementById('sa-v41-mini-card').onclick = () => {
         setStageState(MANUAL_LOCK_KEY, 'full');
+        setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
         applyUiMode('full');
       };
 
-      // الإغلاق / التصغير اليدوي -> يثبت على وضع التصغير ولا يفتح تلقائياً إلا عند اختيار الحصة
       document.getElementById('sa-min-toggle-btn').onclick = (e) => {
         e.stopPropagation();
         setStageState(MANUAL_LOCK_KEY, 'minimized');
+        setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
         applyUiMode('minimized');
       };
 
@@ -1015,29 +1018,35 @@
 
       const inLessonPageNow = detectLessonContentOnPage();
       const inTimetablePageNow = detectTimetablePageOnPage();
-
-      // إذا وصلنا لصفحة الحصة وكان هناك قفل تصغير يدوي نتركه كما اختاره المستخدم
       const manualLock = getStageState(MANUAL_LOCK_KEY);
 
       if (inLessonPageNow) {
         setStageState(SCHOOL_SELECTED_KEY, '1');
         setStageState(SCHEDULE_HIDDEN_KEY, null);
         setStageState(LESSON_ACTIVE_KEY, '1');
+        setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
         runProactiveRefreshButtonPress();
       }
 
       const isSchoolSelected = getStageState(SCHOOL_SELECTED_KEY) === '1';
       const isLessonActive = getStageState(LESSON_ACTIVE_KEY) === '1';
       const isScheduleHidden = getStageState(SCHEDULE_HIDDEN_KEY) === '1';
+      const expandAfterTs = Number(getStageState(SCHOOL_EXPAND_AFTER_KEY) || '0');
+      const waitingForSchoolPage = expandAfterTs > 0 && Date.now() < expandAfterTs;
 
-      // تطبيق القفل اليدوي أولاً إن وُجد (في جميع الصفحات)
       if (manualLock === 'minimized') {
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
       } else if (manualLock === 'full') {
         if (currentUiMode !== 'full') applyUiMode('full');
+      } else if (waitingForSchoolPage || isLoginOrSchoolPicker) {
+        // أثناء انتظار فتح صفحة المدرسة أو داخل شاشة اختيار المدرسة -> تبقى مصغّرة
+        if (currentUiMode !== 'minimized') applyUiMode('minimized');
       } else {
-        // التسلسل المنطقي التلقائي الصارم:
-        if (isLoginOrSchoolPicker || (!isSchoolSelected && !inLessonPageNow && !isLessonActive)) {
+        if (expandAfterTs > 0 && Date.now() >= expandAfterTs) {
+          setStageState(SCHOOL_EXPAND_AFTER_KEY, null);
+        }
+
+        if (!isSchoolSelected && !inLessonPageNow && !isLessonActive) {
           if (currentUiMode !== 'minimized') applyUiMode('minimized');
         } else if ((inTimetablePageNow || isScheduleHidden) && !inLessonPageNow && !isLessonActive) {
           if (currentUiMode !== 'minimized') applyUiMode('minimized');
