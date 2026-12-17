@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.3
-// @description  نسخة 51 المستقرة + إصلاح خطأ برمجي كان يمنع ظهور الأداة + حصر تنقل الأسابيع داخل الجدول فقط + استيراد الطلاب الشامل. تصميم: عبد الرحمن الثقفي.
+// @version      51.4
+// @description  مبني على 51.3 الصلبة: تسلسل صارم (مصغّرة عند الدخول/اختيار المدرسة ← فتح تلقائي بعد استقرار المدرسة ← سحب الجدول ← استيراد الطلاب وتحضيرهم). تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -14,7 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 51.3] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 51.4] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -112,7 +112,6 @@
 
   function extractPeriodOrder(periodText) {
     if (!periodText) return 99;
-    // الأرقام أولاً حتى لا تُقرأ "الحصة 12" أو "10" على أنها الحصة الأولى
     const d0 = periodText.match(/\d+/);
     if (d0 && Number(d0[0]) >= 1 && Number(d0[0]) <= 12) return Number(d0[0]);
     const map = [
@@ -194,7 +193,6 @@
       }
     }
     const allContainers = Array.from(doc.querySelectorAll('form, div, section')).filter(el => {
-      // إصلاح v51.3: كانت هنا كلمة continue داخل filter وهي خطأ نحوي يمنع تحميل السكربت كاملاً
       if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
       if (!isElementVisible(el)) return false;
       const txt = (el.innerText || '').trim();
@@ -439,6 +437,7 @@
   let lateModalOpenInFrame = false;
   let pendingCountsForToast = { present: 0, absent: 0 };
   let isSyncingWeek = false;
+  let schoolOpenTimer = null;
 
   function getAppPhase() { return getStageState(APP_PHASE_KEY) || 'IDLE_LOGIN'; }
   function setAppPhase(phase) { setStageState(APP_PHASE_KEY, phase); }
@@ -1276,7 +1275,7 @@
       `;
 
       targetRoot.appendChild(app);
-      console.log('[SmartAttendance 51.3] UI mounted.');
+      console.log('[SmartAttendance 51.4] UI mounted.');
 
       ['pointerup', 'touchend', 'click'].forEach(evName => {
         document.getElementById('sa-v51-mini-card').addEventListener(evName, handleManualExpand);
@@ -1334,7 +1333,7 @@
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
     } catch (err) {
-      console.error('[SmartAttendance 51.3] buildAppUI error:', err);
+      console.error('[SmartAttendance 51.4] buildAppUI error:', err);
     }
   }
 
@@ -1358,7 +1357,9 @@
       if (!document.getElementById('sa-v51-app')) buildAppUI();
       updateRefreshButtonAvailability();
 
+      // 1) عند تسجيل الدخول أو اختيار المدرسة: تبقى الأداة مصغّرة تماماً
       if (detectLoginOrSchoolPickerPage()) {
+        if (schoolOpenTimer) { clearTimeout(schoolOpenTimer); schoolOpenTimer = null; }
         setAppPhase('IDLE_LOGIN');
         setManualLock(null);
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
@@ -1370,14 +1371,21 @@
         return;
       }
 
+      // 2) بعد اختيار المدرسة وفتح صفحتها: انتظار قصير (1200ms) لضمان استقرار المنصة ثم الفتح الكامل
       let phase = getAppPhase();
       if (phase === 'IDLE_LOGIN') {
-        phase = 'SCHEDULE_VIEW';
-        setAppPhase('SCHEDULE_VIEW');
-        setManualLock('full');
-        applyUiMode('full');
-        switchTab('schedule');
-        if (detectTimetablePageOnPage()) scrapeFullScheduleFromPage(true);
+        if (currentUiMode !== 'minimized') applyUiMode('minimized');
+        if (!schoolOpenTimer) {
+          schoolOpenTimer = setTimeout(() => {
+            schoolOpenTimer = null;
+            if (detectLoginOrSchoolPickerPage()) return;
+            setAppPhase('SCHEDULE_VIEW');
+            setManualLock('full');
+            applyUiMode('full');
+            switchTab('schedule');
+            if (detectTimetablePageOnPage()) scrapeFullScheduleFromPage(true);
+          }, 1200);
+        }
         return;
       }
 
@@ -1388,11 +1396,13 @@
         if (currentUiMode !== 'full') applyUiMode('full');
       }
 
+      // 3) في وضع استعراض الجدول: سحب الجدول بهدوء دون أي ضغط عشوائي على عناصر المنصة
       if (phase === 'SCHEDULE_VIEW') {
         if (detectTimetablePageOnPage() && !isSyncingWeek) scrapeFullScheduleFromPage(false);
         return;
       }
 
+      // 4) في وضع تحضير الحصة: استيراد الطلاب وتحضيرهم تلقائياً
       if (phase === 'ATTENDING_SLOT') {
         const meta = readLiveLessonFromPage();
         if (document.getElementById('sa-disp-pnum')) {
@@ -1434,7 +1444,7 @@
         }
       }
     } catch (e) {
-      console.error('[SmartAttendance 51.3] evaluate error:', e);
+      console.error('[SmartAttendance 51.4] evaluate error:', e);
     }
   }
 
