@@ -97,6 +97,11 @@
     .btn-dark { background: #0f172a; color: #ffffff; }
     .btn-slate { background: #334155; color: #ffffff; }
     .btn-teal { background: #0d9488; color: #ffffff; }
+    .btn-outline {
+      background: #ffffff;
+      color: #0f766e;
+      border: 2px solid #0d9488;
+    }
     .btn-madrasati {
       background: linear-gradient(135deg, #0f766e, #115e59);
       color: #ffffff;
@@ -143,7 +148,13 @@
       </div>
 
       <div class="section android">
-        <div class="sec-title">🤖 أندرويد (Edge) والكمبيوتر (Chrome / Edge)</div>
+        <div class="sec-title">🤖 أندرويد (Edge / Kiwi) والكمبيوتر (Chrome / Edge)</div>
+        <div class="hint">
+          على جوالات أندرويد استخدم متصفح <b>Microsoft Edge</b> أو <b>Kiwi Browser</b> (لأن Chrome على أندرويد لا يدعم تشغيل الإضافات). ولإضافة اختصار <b>«التحضير الذكي»</b> على الشاشة الرئيسية اضغط الزر أدناه أو القائمة (⋮) ← <b>الإضافة إلى الشاشة الرئيسية</b>.
+        </div>
+        <button id="android-add-home-btn" type="button" class="btn btn-outline">
+          📲 إضافة «التحضير الذكي» للشاشة الرئيسية (أندرويد)
+        </button>
         <a class="btn btn-slate" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank">
           1️⃣ تثبيت مدير الإضافات (Tampermonkey)
         </a>
@@ -161,5 +172,23 @@
       التحضير الذكي — تصميم: عبد الرحمن الثقفي
     </div>
   </div>
+
+  <script>
+    let deferredPrompt = null;
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+    });
+
+    document.getElementById('android-add-home-btn').addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        await deferredPrompt.userChoice;
+        deferredPrompt = null;
+      } else {
+        alert('لإضافة «التحضير الذكي» إلى الشاشة الرئيسية في أندرويد:\n\nاضغط على القائمة (⋮) في أعلى متصفح Edge أو Kiwi أو Chrome ← ثم اختر «الإضافة إلى الشاشة الرئيسية» (Add to Home screen).');
+      }
+    });
+  </script>
 </body>
 </html>
