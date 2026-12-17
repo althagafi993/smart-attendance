@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.4
-// @description  مبني على 51.3 الصلبة: تسلسل صارم (مصغّرة عند الدخول/اختيار المدرسة ← فتح تلقائي بعد استقرار المدرسة ← سحب الجدول ← استيراد الطلاب وتحضيرهم). تصميم: عبد الرحمن الثقفي.
+// @version      51.5
+// @description  مبني على 51.3 الصلبة: منع فتح صفحة غياب الأبناء + العمل بعد اختيار المدرسة فقط + جدول عرضي متجاوب لكل الشاشات (مكتبي/لابتوب/جوال) + استيراد الطلاب الشامل. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -14,7 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 51.4] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 51.5] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -144,19 +144,63 @@
     return rect.width > 12 && rect.height > 12;
   }
 
+  // حقن أنماط CSS متجاوبة للجدول العرضي على جميع الشاشات (مكتبي / لابتوب / جوال رأسي وأفقي)
+  function injectResponsiveStyles() {
+    if (document.getElementById('sa-v51-responsive-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'sa-v51-responsive-styles';
+    style.textContent = `
+      #sa-week-columns-wrap {
+        display: grid !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        gap: 8px !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        overflow-x: hidden !important;
+        align-items: stretch !important;
+      }
+      #sa-week-columns-wrap.sa-daily-mode {
+        grid-template-columns: 1fr !important;
+      }
+      @media (max-width: 960px) {
+        #sa-week-columns-wrap:not(.sa-daily-mode) {
+          grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        }
+      }
+      @media (max-width: 680px) {
+        #sa-week-columns-wrap:not(.sa-daily-mode) {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+      }
+      @media (max-width: 440px) {
+        #sa-week-columns-wrap:not(.sa-daily-mode) {
+          grid-template-columns: 1fr !important;
+        }
+      }
+      .sa-day-column {
+        min-width: 0 !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        word-break: break-word !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
   function findAttendanceButtonInDoc(doc) {
     if (!doc) return null;
     const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
     const candidates = Array.from(doc.querySelectorAll('a, button, span, div[onclick], [role="tab"], input[type="button"], input[type="submit"]')).filter(el => {
       if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
-      if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu')) return false;
+      // استبعاد صارم للهيدر والقوائم العلوية والجانبية حتى لا يُضغط على "الحضور والغياب" الخاصة بالأبناء
+      if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu, .navbar, [role="navigation"]')) return false;
       const txt = getControlLabel(el);
       const href = (el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '').toLowerCase();
       if (txt && txt.length <= 45) {
-        if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول')) return false;
+        if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول') || txt.includes('أبنائ') || txt.includes('عذر غياب')) return false;
         if (allowedPhrases.some(p => txt === p || txt.includes(p))) return true;
       }
-      if (href && (href.includes('attendance') || href.includes('absence') || href.includes('attend')) && !href.includes('report')) {
+      if (href && (href.includes('lessonattendance') || href.includes('studentattendance') || href.includes('attend')) && !href.includes('report') && !href.includes('parent') && !href.includes('children')) {
         return true;
       }
       return false;
@@ -453,10 +497,13 @@
     setStageState(WEEKS_CACHE_KEY, JSON.stringify(weeksCacheMap));
   }
 
+  // كشف صارم لصفحات الدخول واختيار المدرسة وواجهة ولي الأمر (مدارس أبنائي / الحضور والغياب)
   function detectLoginOrSchoolPickerPage() {
     const hrefLower = location.href.toLowerCase();
     const pageText = document.body ? (document.body.innerText || '') : '';
-    return hrefLower.includes('login') || hrefLower.includes('signin') || hrefLower.includes('selectschool') || hrefLower.includes('changeschool') || pageText.includes('اختر المدرسة') || pageText.includes('اختيار المدرسة') || pageText.includes('تسجيل الدخول');
+    const isAuthOrPicker = hrefLower.includes('login') || hrefLower.includes('signin') || hrefLower.includes('selectschool') || hrefLower.includes('changeschool') || pageText.includes('اختر المدرسة') || pageText.includes('اختيار المدرسة') || pageText.includes('تسجيل الدخول');
+    const isParentPortal = pageText.includes('مدارس أبنائي') || pageText.includes('بيانات أبنائي') || pageText.includes('تابع حضور أبنائك') || pageText.includes('تقديم عذر غياب');
+    return isAuthOrPicker || isParentPortal;
   }
 
   function detectTimetablePageOnPage() {
@@ -732,6 +779,7 @@
   }
 
   function renderScheduleDashboard(force) {
+    injectResponsiveStyles();
     const columnsWrap = document.getElementById('sa-week-columns-wrap');
     const stats = document.getElementById('sa-schedule-stats');
     const rangeLabelEl = document.getElementById('sa-period-range-text');
@@ -747,6 +795,9 @@
     const renderKey = `${currentWeekOffset}|${viewMode}|${selectedDayIdx}|${scheduleFilter}|` + weekList.map(s => `${s.id}:${s.prepared ? 1 : 0}`).join(',');
     if (!force && renderKey === lastScheduleRenderKey) return;
     lastScheduleRenderKey = renderKey;
+
+    if (viewMode === 'daily') columnsWrap.classList.add('sa-daily-mode');
+    else columnsWrap.classList.remove('sa-daily-mode');
 
     const datesMap = getWeekDatesMap(currentWeekOffset);
     const activeDayObj = WEEK_DAYS[selectedDayIdx] || WEEK_DAYS[0];
@@ -795,7 +846,7 @@
 
     if (total === 0) {
       columnsWrap.innerHTML = `
-        <div style="width:100%;text-align:center;color:#64748b;padding:28px 14px;background:#ffffff;border:1.5px dashed #cbd5e1;border-radius:14px;line-height:1.8;font-size:14px;">
+        <div style="grid-column:1 / -1;width:100%;text-align:center;color:#64748b;padding:28px 14px;background:#ffffff;border:1.5px dashed #cbd5e1;border-radius:14px;line-height:1.8;font-size:14px;box-sizing:border-box;">
           لا توجد بيانات محفوظة لهذا الأسبوع (${getWeekRangeLabel(currentWeekOffset)}) بعد.<br>
           اضغط زر <b>«سحب / تحديث الجدول من منصة مدرستي»</b> بالأعلى لجلب حصصه آلياً.
         </div>
@@ -811,7 +862,7 @@
       const headerDate = datesMap[dayObj.key] || '';
 
       const cardsHtml = daySlots.length === 0
-        ? `<div style="text-align:center;color:#94a3b8;font-size:12.5px;padding:16px 8px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;">لا توجد حصص</div>`
+        ? `<div style="text-align:center;color:#94a3b8;font-size:12px;padding:14px 6px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc;">لا توجد حصص</div>`
         : daySlots.map(slot => {
             const bg = slot.prepared ? '#f0fdf4' : '#fef2f2';
             const border = slot.prepared ? '#22c55e' : '#ef4444';
@@ -820,40 +871,40 @@
             const titleColor = slot.prepared ? '#166534' : '#991b1b';
 
             return `
-              <div style="background:${bg};border:2px solid ${border};border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:5px;box-shadow:0 2px 6px rgba(0,0,0,0.04);">
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                  <span style="font-size:11.5px;font-weight:bold;color:#0f172a;background:#ffffff;padding:2px 6px;border-radius:6px;border:1px solid #cbd5e1;">
+              <div style="background:${bg};border:2px solid ${border};border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:4px;box-shadow:0 2px 5px rgba(0,0,0,0.04);box-sizing:border-box;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;">
+                  <span style="font-size:10.5px;font-weight:bold;color:#0f172a;background:#ffffff;padding:2px 5px;border-radius:5px;border:1px solid #cbd5e1;">
                     ${slot.periodNum}
                   </span>
-                  <span style="font-size:10.5px;font-weight:bold;color:#ffffff;background:${badgeBg};padding:2px 8px;border-radius:99px;">
+                  <span style="font-size:10px;font-weight:bold;color:#ffffff;background:${badgeBg};padding:2px 6px;border-radius:99px;">
                     ${statusText}
                   </span>
                 </div>
 
-                <div style="font-size:14.5px;font-weight:bold;color:${titleColor};line-height:1.25;">
+                <div style="font-size:13px;font-weight:bold;color:${titleColor};line-height:1.25;">
                   ${slot.subjectName}
                 </div>
 
-                ${slot.topicName ? `<div style="font-size:12px;color:#475569;line-height:1.3;">${slot.topicName}</div>` : ''}
+                ${slot.topicName ? `<div style="font-size:11px;color:#475569;line-height:1.25;">${slot.topicName}</div>` : ''}
 
-                <div style="font-size:12px;color:#334155;font-weight:600;">
+                <div style="font-size:11px;color:#334155;font-weight:600;">
                   ${slot.gradeName} • فصل ${slot.sectionCode}
                 </div>
 
-                <button class="sa-slot-go-btn" data-slot-id="${slot.id}" type="button" style="margin-top:4px;width:100%;background:${slot.prepared ? '#15803d' : '#dc2626'};color:#ffffff;border:none;padding:8px;border-radius:8px;font-size:12.5px;font-weight:bold;cursor:pointer;touch-action:manipulation;">
-                  ${slot.prepared ? 'عرض / تعديل التحضير' : '⚡ تحضير الحصة'}
+                <button class="sa-slot-go-btn" data-slot-id="${slot.id}" type="button" style="margin-top:3px;width:100%;background:${slot.prepared ? '#15803d' : '#dc2626'};color:#ffffff;border:none;padding:7px 4px;border-radius:7px;font-size:11.5px;font-weight:bold;cursor:pointer;touch-action:manipulation;">
+                  ${slot.prepared ? 'عرض / تعديل' : '⚡ تحضير الحصة'}
                 </button>
               </div>
             `;
           }).join('');
 
       return `
-        <div style="background:#f1f5f9;border:1.5px solid #cbd5e1;border-radius:14px;padding:9px;display:flex;flex-direction:column;gap:8px;min-width:${viewMode === 'daily' ? '100%' : '190px'};flex:1;">
-          <div style="background:linear-gradient(135deg,#0f766e,#0d9488);color:#ffffff;border-radius:10px;padding:8px;text-align:center;">
-            <div style="font-weight:bold;font-size:14.5px;">${dayObj.key}</div>
-            <div style="font-size:11.5px;opacity:0.95;margin-top:2px;">${headerDate}</div>
+        <div class="sa-day-column" style="background:#f1f5f9;border:1.5px solid #cbd5e1;border-radius:12px;padding:7px;display:flex;flex-direction:column;gap:6px;">
+          <div style="background:linear-gradient(135deg,#0f766e,#0d9488);color:#ffffff;border-radius:8px;padding:6px 4px;text-align:center;">
+            <div style="font-weight:bold;font-size:13.5px;">${dayObj.key}</div>
+            <div style="font-size:10.5px;opacity:0.95;margin-top:1px;">${headerDate}</div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;flex-direction:column;gap:6px;">
             ${cardsHtml}
           </div>
         </div>
@@ -1046,6 +1097,7 @@
   }
 
   function openLessonAttendanceSafely() {
+    if (detectLoginOrSchoolPickerPage()) return false;
     const targetEl = findAttendanceButtonInDoc(document);
     if (targetEl) {
       const linkEl = targetEl.tagName === 'A' ? targetEl : targetEl.closest('a');
@@ -1068,7 +1120,7 @@
   }
 
   function triggerInstantStudentFetch(resetNavLock) {
-    if (getAppPhase() !== 'ATTENDING_SLOT') return;
+    if (getAppPhase() !== 'ATTENDING_SLOT' || detectLoginOrSchoolPickerPage()) return;
     if (resetNavLock) setStageState(ATTENDANCE_NAVIGATED_KEY, null);
     lastAttendanceActionTime = 0;
     lastSignature = '';
@@ -1078,11 +1130,11 @@
   }
 
   function runProactiveRefreshButtonPress() {
-    if (getAppPhase() !== 'ATTENDING_SLOT') return;
+    if (getAppPhase() !== 'ATTENDING_SLOT' || detectLoginOrSchoolPickerPage()) return;
     if (proactiveAutoClickedDone || activeStudentsList.length > 0) return;
     proactiveAutoClickedDone = true;
     [300, 1000, 1800, 2800].forEach((delay, idx) => {
-      setTimeout(() => { if (activeStudentsList.length === 0 && getAppPhase() === 'ATTENDING_SLOT') triggerInstantStudentFetch(idx === 0); }, delay);
+      setTimeout(() => { if (activeStudentsList.length === 0 && getAppPhase() === 'ATTENDING_SLOT' && !detectLoginOrSchoolPickerPage()) triggerInstantStudentFetch(idx === 0); }, delay);
     });
   }
 
@@ -1101,7 +1153,7 @@
   window.addEventListener('message', (ev) => {
     if (!ev.data || typeof ev.data !== 'object') return;
     if (ev.data.type === 'SA_V51_STUDENTS' && Array.isArray(ev.data.students)) {
-      if (getAppPhase() !== 'ATTENDING_SLOT') return;
+      if (getAppPhase() !== 'ATTENDING_SLOT' || detectLoginOrSchoolPickerPage()) return;
       const incoming = ev.data.students;
       const sig = incoming.map(s => s.name).join('|');
       if (!ev.data.force && sig === lastSignature && activeStudentsList.length === incoming.length) return;
@@ -1164,6 +1216,7 @@
 
   function buildAppUI() {
     try {
+      injectResponsiveStyles();
       const targetRoot = document.body || document.documentElement;
       if (!targetRoot || document.getElementById('sa-v51-app')) return;
 
@@ -1195,48 +1248,48 @@
         <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;box-sizing:border-box;">
           <div style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
             <div>
-              <div style="font-weight:bold;font-size:16.5px;">أداة التحضير الذكي — الجدول الأسبوعي واليومي</div>
-              <div style="font-size:11.5px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div>
+              <div style="font-weight:bold;font-size:16px;">أداة التحضير الذكي — الجدول الأسبوعي واليومي</div>
+              <div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div>
             </div>
-            <button id="sa-min-toggle-btn" type="button" style="background:#ffffff;color:#0f766e;border:none;width:40px;height:40px;border-radius:10px;font-size:22px;font-weight:bold;cursor:pointer;touch-action:manipulation;">—</button>
+            <button id="sa-min-toggle-btn" type="button" style="background:#ffffff;color:#0f766e;border:none;width:38px;height:38px;border-radius:10px;font-size:22px;font-weight:bold;cursor:pointer;touch-action:manipulation;">—</button>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px 4px;background:#f8fafc;flex-shrink:0;">
-            <button id="sa-tab-schedule-btn" type="button" style="padding:10px;border:none;border-radius:10px;font-weight:bold;font-size:14px;cursor:pointer;touch-action:manipulation;">📅 جدول حصصي</button>
-            <button id="sa-tab-att-btn" type="button" style="padding:10px;border:none;border-radius:10px;font-weight:bold;font-size:14px;cursor:pointer;touch-action:manipulation;">✅ تحضير الحصة</button>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 12px 4px;background:#f8fafc;flex-shrink:0;">
+            <button id="sa-tab-schedule-btn" type="button" style="padding:9px;border:none;border-radius:10px;font-weight:bold;font-size:13.5px;cursor:pointer;touch-action:manipulation;">📅 جدول حصصي</button>
+            <button id="sa-tab-att-btn" type="button" style="padding:9px;border:none;border-radius:10px;font-weight:bold;font-size:13.5px;cursor:pointer;touch-action:manipulation;">✅ تحضير الحصة</button>
           </div>
 
-          <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:9px;padding:8px 14px 14px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;">
+          <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:8px;padding:6px 12px 12px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;">
             
-            <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:14px;padding:9px 14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 2px 8px rgba(0,0,0,0.04);">
-              <div style="display:inline-flex;align-items:center;justify-content:center;gap:14px;">
-                <button id="sa-nav-prev-btn" type="button" title="الأسبوع السابق" aria-label="الأسبوع السابق" style="background:#f1f5f9;border:1.5px solid #94a3b8;color:#0f172a;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:manipulation;">›</button>
-                <div style="text-align:center;min-width:175px;">
-                  <div id="sa-period-title-text" style="font-size:13px;font-weight:bold;color:#0f172a;">الفترة</div>
-                  <div id="sa-period-range-text" style="font-size:14.5px;font-weight:bold;color:#0f766e;direction:ltr;margin-top:1px;">—</div>
+            <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:12px;padding:8px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 2px 6px rgba(0,0,0,0.04);">
+              <div style="display:inline-flex;align-items:center;justify-content:center;gap:12px;">
+                <button id="sa-nav-prev-btn" type="button" title="الأسبوع السابق" aria-label="الأسبوع السابق" style="background:#f1f5f9;border:1.5px solid #94a3b8;color:#0f172a;width:34px;height:34px;border-radius:8px;font-size:20px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:manipulation;">›</button>
+                <div style="text-align:center;min-width:165px;">
+                  <div id="sa-period-title-text" style="font-size:12.5px;font-weight:bold;color:#0f172a;">الفترة</div>
+                  <div id="sa-period-range-text" style="font-size:14px;font-weight:bold;color:#0f766e;direction:ltr;margin-top:1px;">—</div>
                 </div>
-                <button id="sa-nav-next-btn" type="button" title="الأسبوع التالي" aria-label="الأسبوع التالي" style="background:#f1f5f9;border:1.5px solid #94a3b8;color:#0f172a;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:manipulation;">‹</button>
+                <button id="sa-nav-next-btn" type="button" title="الأسبوع التالي" aria-label="الأسبوع التالي" style="background:#f1f5f9;border:1.5px solid #94a3b8;color:#0f172a;width:34px;height:34px;border-radius:8px;font-size:20px;font-weight:bold;cursor:pointer;display:flex;align-items:center;justify-content:center;touch-action:manipulation;">‹</button>
               </div>
               <button id="sa-go-current-week-btn" type="button" style="display:none;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:bold;cursor:pointer;">↩ العودة للأسبوع الحالي</button>
             </div>
 
-            <div id="sa-sync-status-msg" style="display:none;text-align:center;font-size:12.5px;font-weight:bold;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;padding:6px 10px;border-radius:9px;"></div>
+            <div id="sa-sync-status-msg" style="display:none;text-align:center;font-size:12px;font-weight:bold;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;padding:6px 10px;border-radius:9px;"></div>
 
-            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
-              <div id="sa-schedule-stats" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+              <div id="sa-schedule-stats" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                <button id="sa-view-weekly-btn" type="button" style="padding:5px 10px;border:none;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer;">أسبوعي</button>
-                <button id="sa-view-daily-btn" type="button" style="padding:5px 10px;border:none;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer;">يومي</button>
-                <button id="sa-filter-all" type="button" style="background:#0f766e;color:#fff;border:none;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer;">الكل</button>
-                <button id="sa-filter-unprep" type="button" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer;">غير المحضّرة فقط</button>
+                <button id="sa-view-weekly-btn" type="button" style="padding:5px 9px;border:none;border-radius:8px;font-size:11.5px;font-weight:bold;cursor:pointer;">أسبوعي</button>
+                <button id="sa-view-daily-btn" type="button" style="padding:5px 9px;border:none;border-radius:8px;font-size:11.5px;font-weight:bold;cursor:pointer;">يومي</button>
+                <button id="sa-filter-all" type="button" style="background:#0f766e;color:#fff;border:none;padding:5px 9px;border-radius:8px;font-size:11.5px;font-weight:bold;cursor:pointer;">الكل</button>
+                <button id="sa-filter-unprep" type="button" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:5px 9px;border-radius:8px;font-size:11.5px;font-weight:bold;cursor:pointer;">غير المحضّرة فقط</button>
               </div>
             </div>
 
-            <button id="sa-sync-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:11px;border-radius:12px;font-weight:bold;font-size:14.5px;cursor:pointer;touch-action:manipulation;">
+            <button id="sa-sync-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:10px;border-radius:10px;font-weight:bold;font-size:14px;cursor:pointer;touch-action:manipulation;">
               🔄 سحب / تحديث الجدول من منصة مدرستي
             </button>
 
-            <div id="sa-week-columns-wrap" style="display:flex;gap:10px;align-items:flex-start;overflow-x:auto;padding-bottom:10px;-webkit-overflow-scrolling:touch;"></div>
+            <div id="sa-week-columns-wrap"></div>
           </div>
 
           <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:10px;padding:10px 14px 14px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;">
@@ -1275,7 +1328,7 @@
       `;
 
       targetRoot.appendChild(app);
-      console.log('[SmartAttendance 51.4] UI mounted.');
+      console.log('[SmartAttendance 51.5] UI mounted.');
 
       ['pointerup', 'touchend', 'click'].forEach(evName => {
         document.getElementById('sa-v51-mini-card').addEventListener(evName, handleManualExpand);
@@ -1333,7 +1386,7 @@
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
     } catch (err) {
-      console.error('[SmartAttendance 51.4] buildAppUI error:', err);
+      console.error('[SmartAttendance 51.5] buildAppUI error:', err);
     }
   }
 
@@ -1357,11 +1410,12 @@
       if (!document.getElementById('sa-v51-app')) buildAppUI();
       updateRefreshButtonAvailability();
 
-      // 1) عند تسجيل الدخول أو اختيار المدرسة: تبقى الأداة مصغّرة تماماً
+      // 1) في صفحات الدخول / اختيار المدرسة / بوابة ولي الأمر (مدارس أبنائي، الحضور والغياب): الأداة مصغرة وتُجمد تماماً
       if (detectLoginOrSchoolPickerPage()) {
         if (schoolOpenTimer) { clearTimeout(schoolOpenTimer); schoolOpenTimer = null; }
         setAppPhase('IDLE_LOGIN');
         setManualLock(null);
+        setStageState(ATTENDANCE_NAVIGATED_KEY, null);
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
         return;
       }
@@ -1371,7 +1425,7 @@
         return;
       }
 
-      // 2) بعد اختيار المدرسة وفتح صفحتها: انتظار قصير (1200ms) لضمان استقرار المنصة ثم الفتح الكامل
+      // 2) بعد اختيار المدرسة وفتح صفحتها: انتظار قصير (1200ms) لاستقرار الصفحة ثم الفتح الكامل
       let phase = getAppPhase();
       if (phase === 'IDLE_LOGIN') {
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
@@ -1444,7 +1498,7 @@
         }
       }
     } catch (e) {
-      console.error('[SmartAttendance 51.4] evaluate error:', e);
+      console.error('[SmartAttendance 51.5] evaluate error:', e);
     }
   }
 
