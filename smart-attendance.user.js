@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.0
-// @description  تسلسل دقيق (State Machine): مصغّرة عند الدخول ← فتح وسحب الجدول بعد اختيار المدرسة ← فتح الحصة وتحضير الطلاب ← انتظار رسالة التأخير/النجاح ← العودة لنفس الأسبوع مع تلوين الحصة. تصميم: عبد الرحمن الثقفي.
+// @version      51.1
+// @description  إصلاح تنقل الأسابيع (داخل الجدول فقط) وإصلاح استيراد الطلاب من الحصص غير المحضرة (شامل iframes). تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
-// @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
-// @downloadURL  https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
+// @match        https://madrasati.sa/*
+// @run-at       document-end
 // @allFrames    true
 // @grant        none
 // ==/UserScript==
@@ -44,6 +44,16 @@
     { key: 'الأربعاء', match: ['الأربعاء', 'الاربعاء'], offset: 3 },
     { key: 'الخميس', match: ['الخميس'], offset: 4 }
   ];
+
+  function safeJsonParse(raw, fallback) {
+    try {
+      if (!raw || typeof raw !== 'string') return fallback;
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
 
   function formatHijriDate(dateObj) {
     try {
@@ -132,6 +142,32 @@
     return rect.width > 12 && rect.height > 12;
   }
 
+  function findAttendanceButtonInDoc(doc) {
+    if (!doc) return null;
+    const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
+    const candidates = Array.from(doc.querySelectorAll('a, button, span, div[onclick], [role="tab"], input[type="button"], input[type="submit"]')).filter(el => {
+      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
+      if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu')) return false;
+      const txt = getControlLabel(el);
+      const href = (el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '').toLowerCase();
+      if (txt && txt.length <= 45) {
+        if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول')) return false;
+        if (allowedPhrases.some(p => txt === p || txt.includes(p))) return true;
+      }
+      if (href && (href.includes('attendance') || href.includes('absence') || href.includes('attend')) && !href.includes('report')) {
+        return true;
+      }
+      return false;
+    });
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
+      const aExact = getControlLabel(a).includes('الحضور والتحفيز') ? 0 : 1;
+      const bExact = getControlLabel(b).includes('الحضور والتحفيز') ? 0 : 1;
+      return aExact - bExact;
+    });
+    return candidates[0];
+  }
+
   function detectLateReasonModalInDoc(doc) {
     if (!doc || !doc.body) return null;
     const keywords = [
@@ -155,7 +191,7 @@
       }
     }
     const allContainers = Array.from(doc.querySelectorAll('form, div, section')).filter(el => {
-      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
+      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) continue;
       if (!isElementVisible(el)) return false;
       const txt = (el.innerText || '').trim();
       return txt.length >= 4 && txt.length <= 500 && keywords.some(k => txt.includes(k));
@@ -313,7 +349,18 @@
       try {
         if (!ev.data || typeof ev.data !== 'object') return;
         if (ev.data.type === 'SA_V51_FORCE_SCAN') scanFrameStudents(true);
-        else if (ev.data.type === 'SA_V51_SET_STATE') {
+        else if (ev.data.type === 'SA_V51_CLICK_ATT_BTN') {
+          const targetEl = findAttendanceButtonInDoc(document);
+          if (targetEl) {
+            const linkEl = targetEl.tagName === 'A' ? targetEl : targetEl.closest('a');
+            const rawHref = linkEl ? (linkEl.getAttribute('href') || '') : '';
+            if (linkEl && rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript')) {
+              window.location.href = linkEl.href;
+            } else {
+              targetEl.click();
+            }
+          }
+        } else if (ev.data.type === 'SA_V51_SET_STATE') {
           const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
           if (row) applyDomRowState(row, ev.data.present);
         } else if (ev.data.type === 'SA_V51_SAVE') {
@@ -342,11 +389,9 @@
     try { if (val === null || val === undefined) sessionStorage.removeItem(key); else sessionStorage.setItem(key, val); } catch (e) {}
     try { if (val === null || val === undefined) localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) {}
     try {
-      const store = JSON.parse(window.name || '{}');
-      if (store && typeof store === 'object') {
-        if (val === null || val === undefined) delete store[key]; else store[key] = val;
-        window.name = JSON.stringify(store);
-      }
+      const store = safeJsonParse(window.name, {});
+      if (val === null || val === undefined) delete store[key]; else store[key] = val;
+      window.name = JSON.stringify(store);
     } catch (e) {}
   }
 
@@ -354,22 +399,17 @@
     try { const s = sessionStorage.getItem(key); if (s !== null) return s; } catch (e) {}
     try { const l = localStorage.getItem(key); if (l !== null) return l; } catch (e) {}
     try {
-      const store = JSON.parse(window.name || '{}');
-      if (store && typeof store === 'object' && key in store) return store[key];
+      const store = safeJsonParse(window.name, {});
+      if (key in store) return store[key];
     } catch (e) {}
     return null;
   }
 
-  // الحالات الممكنة للأداة (APP_PHASE):
-  // 'IDLE_LOGIN'      -> عند فتح مدرستي / تسجيل الدخول / اختيار المدرسة (مصغّرة)
-  // 'SCHEDULE_VIEW'   -> بعد اختيار المدرسة (مفتوحة على تبويب الجدول وتسحب الأسبوع تلقائياً)
-  // 'ATTENDING_SLOT'  -> بعد ضغط المعلم على حصة (مفتوحة على تبويب تحضير الحصة)
   const APP_PHASE_KEY = 'sa_v51_app_phase';
   const WEEKS_CACHE_KEY = 'sa_v51_weeks_cache_map';
   const WEEK_OFFSET_KEY = 'sa_v51_week_offset';
   const VIEW_MODE_KEY = 'sa_v51_view_mode';
   const SELECTED_DAY_IDX_KEY = 'sa_v51_selected_day_idx';
-  const SCHOOL_EXPAND_AFTER_KEY = 'sa_v51_school_expand_after';
   const CLICKED_SLOT_DATA_KEY = 'sa_v51_clicked_slot_data';
   const MANUAL_LOCK_KEY = 'sa_v51_manual_lock';
   const ATTENDANCE_NAVIGATED_KEY = 'sa_v51_attendance_navigated';
@@ -378,7 +418,7 @@
 
   let memoryManualLock = getStageState(MANUAL_LOCK_KEY);
   let activeStudentsList = [];
-  let weeksCacheMap = {};
+  let weeksCacheMap = safeJsonParse(getStageState(WEEKS_CACHE_KEY), {});
   let currentWeekOffset = Number(getStageState(WEEK_OFFSET_KEY) || '0');
   let viewMode = getStageState(VIEW_MODE_KEY) || 'weekly';
   let selectedDayIdx = Number(getStageState(SELECTED_DAY_IDX_KEY) || String(Math.min(4, Math.max(0, new Date().getDay()))));
@@ -396,18 +436,8 @@
   let pendingCountsForToast = { present: 0, absent: 0 };
   let isSyncingWeek = false;
 
-  try {
-    const rawMap = getStageState(WEEKS_CACHE_KEY);
-    if (rawMap) weeksCacheMap = JSON.parse(rawMap) || {};
-  } catch (e) { weeksCacheMap = {}; }
-
-  function getAppPhase() {
-    return getStageState(APP_PHASE_KEY) || 'IDLE_LOGIN';
-  }
-
-  function setAppPhase(phase) {
-    setStageState(APP_PHASE_KEY, phase);
-  }
+  function getAppPhase() { return getStageState(APP_PHASE_KEY) || 'IDLE_LOGIN'; }
+  function setAppPhase(phase) { setStageState(APP_PHASE_KEY, phase); }
 
   function getCachedScheduleForOffset(offset) {
     const k = getWeekCacheKey(offset);
@@ -435,24 +465,49 @@
     return daysCount >= 3 || pathOnly.includes('schedule') || pathOnly.includes('timetable');
   }
 
+  function findTimetableContainer() {
+    const daysKeywords = ['الأحد', 'الاحد', 'الإثنين', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس'];
+    const tables = Array.from(document.querySelectorAll('table')).filter(t => !t.closest('#sa-v51-app'));
+    for (const tbl of tables) {
+      const matchedDays = daysKeywords.filter(d => (tbl.innerText || '').includes(d)).length;
+      if (matchedDays >= 2) {
+        return tbl.closest('section, form, .card, .panel, .timetable, main') || tbl.parentElement?.parentElement || tbl.parentElement;
+      }
+    }
+    return null;
+  }
+
+  // إصلاح جذري: البحث عن سهم الأسبوع داخل حاوية الجدول الدراسي فقط ومنع الضغط على صور أو سلايدر خارجي
   function clickMadrasatiWeekArrow(direction) {
+    const scope = findTimetableContainer();
+    if (!scope) return false;
+
     const isPrev = direction === 'prev';
-    const candidates = Array.from(document.querySelectorAll('a, button, span[onclick], div[onclick], i')).filter(el => {
-      if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
-      return true;
-    });
-
     const keywordMatches = isPrev
-      ? ['السابق', 'الأسبوع السابق', 'الاسبوع السابق', 'prev', 'previous', 'before']
-      : ['التالي', 'الأسبوع التالي', 'الاسبوع التالي', 'next', 'after'];
+      ? ['الأسبوع السابق', 'الاسبوع السابق', 'السابق']
+      : ['الأسبوع التالي', 'الاسبوع التالي', 'التالي'];
 
-    let target = candidates.find(el => {
-      const txt = `${getControlLabel(el)} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.getAttribute('onclick') || ''}`.toLowerCase();
+    const isSafeWeekControl = (el) => {
+      if (!el || el.closest('#sa-v51-app')) return false;
+      if (el.closest('nav, aside, header, footer, .sidebar, .carousel, .slider, .banner, .swiper')) return false;
+      if (!isElementVisible(el)) return false;
+      if (el.tagName === 'IMG') return false;
+      const href = (el.getAttribute('href') || '').toLowerCase();
+      if (href && (href.match(/\.(png|jpg|jpeg|gif|pdf|svg)(\?|$)/i) || (href.startsWith('http') && !href.includes('schedule') && !href.includes('timetable') && !href.includes('week')))) {
+        return false;
+      }
+      return true;
+    };
+
+    const scopedCandidates = Array.from(scope.querySelectorAll('a, button, span[onclick], div[onclick]')).filter(isSafeWeekControl);
+
+    let target = scopedCandidates.find(el => {
+      const txt = `${getControlLabel(el)} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.trim();
       return keywordMatches.some(k => txt.includes(k));
     });
 
     if (!target) {
-      const periodEls = Array.from(document.querySelectorAll('div, span, h3, h4, p, td, th')).filter(el => {
+      const periodEls = Array.from(scope.querySelectorAll('div, span, h3, h4, p, td, th')).filter(el => {
         if (el.closest('#sa-v51-app')) return false;
         const t = (el.innerText || '').trim();
         return t === 'الفترة' || (t.includes('144') && t.includes('-'));
@@ -460,7 +515,7 @@
       for (const p of periodEls) {
         const container = p.parentElement?.parentElement || p.parentElement;
         if (!container) continue;
-        const arrows = Array.from(container.querySelectorAll('a, button, [onclick], i.fa-chevron-right, i.fa-chevron-left, i.fa-angle-right, i.fa-angle-left')).filter(el => !el.closest('#sa-v51-app'));
+        const arrows = Array.from(container.querySelectorAll('a, button, [onclick]')).filter(isSafeWeekControl);
         if (arrows.length >= 2) {
           target = isPrev ? arrows[0] : arrows[arrows.length - 1];
           break;
@@ -606,7 +661,10 @@
     setStageState(WEEK_OFFSET_KEY, String(currentWeekOffset));
     renderScheduleDashboard(true);
     if (detectTimetablePageOnPage()) {
-      clickMadrasatiWeekArrow(delta < 0 ? 'prev' : 'next');
+      const clicked = clickMadrasatiWeekArrow(delta < 0 ? 'prev' : 'next');
+      if (!clicked) {
+        updateSyncStatusText('تم تبديل عرض الأسبوع داخل الأداة. لتحديث حصصه اضغط السهم داخل الجدول الدراسي بالمنصة.');
+      }
     } else {
       updateSyncStatusText('انتقل إلى صفحة «الجدول الدراسي» في المنصة ليتم سحب حصص هذا الأسبوع آلياً.');
     }
@@ -986,34 +1044,25 @@
   }
 
   function openLessonAttendanceSafely() {
-    const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
-    const candidates = Array.from(document.querySelectorAll('a, button, span, div[onclick], input[type="button"], input[type="submit"]')).filter(el => {
-      if (el.closest('#sa-v51-app') || el.closest('nav, aside, header, footer, .sidebar, .main-menu')) return false;
-      const txt = getControlLabel(el);
-      const href = (el.getAttribute('href') || '').toLowerCase();
-      if (txt && txt.length <= 45) {
-        if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول')) return false;
-        if (allowedPhrases.some(p => txt === p || txt.includes(p))) return true;
-      }
-      if (href && (href.includes('attendance') || href.includes('absence') || href.includes('attend')) && !href.includes('report')) {
+    const targetEl = findAttendanceButtonInDoc(document);
+    if (targetEl) {
+      const linkEl = targetEl.tagName === 'A' ? targetEl : targetEl.closest('a');
+      const rawHref = linkEl ? (linkEl.getAttribute('href') || '') : '';
+      if (linkEl && rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript')) {
+        if (getStageState(ATTENDANCE_NAVIGATED_KEY) !== linkEl.href) {
+          setStageState(ATTENDANCE_NAVIGATED_KEY, linkEl.href);
+          window.location.href = linkEl.href;
+        }
         return true;
       }
-      return false;
-    });
-
-    if (candidates.length === 0) return false;
-    const targetEl = candidates[0];
-    const linkEl = targetEl.tagName === 'A' ? targetEl : targetEl.closest('a');
-    const rawHref = linkEl ? (linkEl.getAttribute('href') || '') : '';
-    if (linkEl && rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript')) {
-      if (getStageState(ATTENDANCE_NAVIGATED_KEY) !== linkEl.href) {
-        setStageState(ATTENDANCE_NAVIGATED_KEY, linkEl.href);
-        window.location.href = linkEl.href;
-      }
+      targetEl.click();
       return true;
     }
-    targetEl.click();
-    return true;
+
+    document.querySelectorAll('iframe').forEach(f => {
+      try { f.contentWindow.postMessage({ type: 'SA_V51_CLICK_ATT_BTN' }, '*'); } catch (e) {}
+    });
+    return false;
   }
 
   function triggerInstantStudentFetch(resetNavLock) {
@@ -1036,8 +1085,7 @@
   }
 
   function readLiveLessonFromPage() {
-    let clickedSlot = null;
-    try { const raw = getStageState(CLICKED_SLOT_DATA_KEY); if (raw) clickedSlot = JSON.parse(raw); } catch (e) {}
+    const clickedSlot = safeJsonParse(getStageState(CLICKED_SLOT_DATA_KEY), null);
     const valid = clickedSlot && (Date.now() - (clickedSlot.ts || 0)) < 25 * 60 * 1000;
     return {
       periodNumber: valid ? (clickedSlot.periodFromRow || '—') : '—',
@@ -1289,7 +1337,7 @@
       const raw = getStageState(PENDING_SAVE_RESULT_KEY);
       if (!raw) return;
       setStageState(PENDING_SAVE_RESULT_KEY, null);
-      const data = JSON.parse(raw);
+      const data = safeJsonParse(raw, null);
       if (!data || (Date.now() - (data.ts || 0)) > 20000) return;
       if (detectAnyLateReasonModalOpen()) { startWatchingLateReasonModal(data.present, data.absent); return; }
       const bodyTxt = document.body ? (document.body.innerText || '') : '';
