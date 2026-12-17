@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.5
-// @description  مبني على 51.3 الصلبة: منع فتح صفحة غياب الأبناء + العمل بعد اختيار المدرسة فقط + جدول عرضي متجاوب لكل الشاشات (مكتبي/لابتوب/جوال) + استيراد الطلاب الشامل. تصميم: عبد الرحمن الثقفي.
+// @version      51.6
+// @description  مبني على 51.3/51.5: عزل كاش الجدول لكل مدرسة/مرحلة (الثانوية vs المتوسطة) + قراءة حقيقية عند تبديل المدرسة + منع فتح صفحة غياب الأبناء + جدول عرضي متجاوب لكل الشاشات. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -14,7 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 51.5] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 51.6] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -99,9 +99,34 @@
     return `${dates['الخميس']} - ${dates['الأحد']}`;
   }
 
+  // تحديد هوية المدرسة / المرحلة الحالية بدقة لعزل الكاش بين الثانوية والمتوسطة
+  function detectCurrentSchoolKey() {
+    try {
+      const parts = [];
+      // 1) الدومين أو مسار المدرسة أو المعرف في الرابط
+      const urlObj = new URL(location.href);
+      const schoolParam = urlObj.searchParams.get('schoolId') || urlObj.searchParams.get('SchoolId') || urlObj.searchParams.get('sid') || '';
+      if (schoolParam) parts.push(`id:${schoolParam}`);
+      const hostParts = urlObj.hostname.toLowerCase();
+      parts.push(`h:${hostParts}`);
+
+      // 2) قراءة اسم المدرسة/المرحلة من الهيدر أو عناصر الصفحة الشائعة
+      const headerEl = document.querySelector('header, nav, .navbar, .school-name, [class*="school" i], [id*="school" i]');
+      const headerText = headerEl ? (headerEl.innerText || '').replace(/\s+/g, ' ').trim() : '';
+      const stageMatch = headerText.match(/(المرحلة\s*(?:الابتدائية|المتوسطة|الثانوية)|ابتدائية|متوسطة|ثانوية|مدرسة\s+[\u0600-\u06FF\s]{3,35})/);
+      if (stageMatch) {
+        parts.push(`s:${stageMatch[0].trim().replace(/\s+/g, '_')}`);
+      }
+      return parts.join('|').slice(0, 120);
+    } catch (e) {
+      return `h:${location.hostname}`;
+    }
+  }
+
   function getWeekCacheKey(weekOffset) {
     const dates = getWeekDatesMap(weekOffset);
-    return `week_${dates['الأحد'].replace(/\//g, '-')}`;
+    const schoolKey = detectCurrentSchoolKey();
+    return `${schoolKey}::week_${dates['الأحد'].replace(/\//g, '-')}`;
   }
 
   function normalizeDayName(raw) {
@@ -144,7 +169,6 @@
     return rect.width > 12 && rect.height > 12;
   }
 
-  // حقن أنماط CSS متجاوبة للجدول العرضي على جميع الشاشات (مكتبي / لابتوب / جوال رأسي وأفقي)
   function injectResponsiveStyles() {
     if (document.getElementById('sa-v51-responsive-styles')) return;
     const style = document.createElement('style');
@@ -192,7 +216,6 @@
     const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
     const candidates = Array.from(doc.querySelectorAll('a, button, span, div[onclick], [role="tab"], input[type="button"], input[type="submit"]')).filter(el => {
       if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
-      // استبعاد صارم للهيدر والقوائم العلوية والجانبية حتى لا يُضغط على "الحضور والغياب" الخاصة بالأبناء
       if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu, .navbar, [role="navigation"]')) return false;
       const txt = getControlLabel(el);
       const href = (el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '').toLowerCase();
@@ -452,7 +475,8 @@
   }
 
   const APP_PHASE_KEY = 'sa_v51_app_phase';
-  const WEEKS_CACHE_KEY = 'sa_v51_weeks_cache_map';
+  const WEEKS_CACHE_KEY = 'sa_v51_weeks_cache_map_v2'; // مفتاح جديد معزول لكل مدرسة
+  const LAST_SCHOOL_KEY = 'sa_v51_last_school_key';
   const WEEK_OFFSET_KEY = 'sa_v51_week_offset';
   const VIEW_MODE_KEY = 'sa_v51_view_mode';
   const SELECTED_DAY_IDX_KEY = 'sa_v51_selected_day_idx';
@@ -482,6 +506,7 @@
   let pendingCountsForToast = { present: 0, absent: 0 };
   let isSyncingWeek = false;
   let schoolOpenTimer = null;
+  let lastObservedSchoolKey = getStageState(LAST_SCHOOL_KEY) || '';
 
   function getAppPhase() { return getStageState(APP_PHASE_KEY) || 'IDLE_LOGIN'; }
   function setAppPhase(phase) { setStageState(APP_PHASE_KEY, phase); }
@@ -497,7 +522,17 @@
     setStageState(WEEKS_CACHE_KEY, JSON.stringify(weeksCacheMap));
   }
 
-  // كشف صارم لصفحات الدخول واختيار المدرسة وواجهة ولي الأمر (مدارس أبنائي / الحضور والغياب)
+  function clearCurrentWeekDisplayAndRescrape() {
+    lastScheduleRenderKey = '';
+    const k = getWeekCacheKey(currentWeekOffset);
+    delete weeksCacheMap[k];
+    setStageState(WEEKS_CACHE_KEY, JSON.stringify(weeksCacheMap));
+    renderScheduleDashboard(true);
+    if (detectTimetablePageOnPage()) {
+      scrapeFullScheduleFromPage(true);
+    }
+  }
+
   function detectLoginOrSchoolPickerPage() {
     const hrefLower = location.href.toLowerCase();
     const pageText = document.body ? (document.body.innerText || '') : '';
@@ -792,7 +827,7 @@
     if (!columnsWrap || !stats) return;
 
     const weekList = getCachedScheduleForOffset(currentWeekOffset);
-    const renderKey = `${currentWeekOffset}|${viewMode}|${selectedDayIdx}|${scheduleFilter}|` + weekList.map(s => `${s.id}:${s.prepared ? 1 : 0}`).join(',');
+    const renderKey = `${detectCurrentSchoolKey()}|${currentWeekOffset}|${viewMode}|${selectedDayIdx}|${scheduleFilter}|` + weekList.map(s => `${s.id}:${s.prepared ? 1 : 0}`).join(',');
     if (!force && renderKey === lastScheduleRenderKey) return;
     lastScheduleRenderKey = renderKey;
 
@@ -847,8 +882,8 @@
     if (total === 0) {
       columnsWrap.innerHTML = `
         <div style="grid-column:1 / -1;width:100%;text-align:center;color:#64748b;padding:28px 14px;background:#ffffff;border:1.5px dashed #cbd5e1;border-radius:14px;line-height:1.8;font-size:14px;box-sizing:border-box;">
-          لا توجد بيانات محفوظة لهذا الأسبوع (${getWeekRangeLabel(currentWeekOffset)}) بعد.<br>
-          اضغط زر <b>«سحب / تحديث الجدول من منصة مدرستي»</b> بالأعلى لجلب حصصه آلياً.
+          لا توجد بيانات محفوظة لهذه المدرسة في هذا الأسبوع (${getWeekRangeLabel(currentWeekOffset)}) بعد.<br>
+          اضغط زر <b>«سحب / تحديث الجدول من منصة مدرستي»</b> بالأعلى لقراءة حصص المدرسة الحالية آلياً.
         </div>
       `;
       return;
@@ -1328,7 +1363,7 @@
       `;
 
       targetRoot.appendChild(app);
-      console.log('[SmartAttendance 51.5] UI mounted.');
+      console.log('[SmartAttendance 51.6] UI mounted.');
 
       ['pointerup', 'touchend', 'click'].forEach(evName => {
         document.getElementById('sa-v51-mini-card').addEventListener(evName, handleManualExpand);
@@ -1370,7 +1405,7 @@
       document.getElementById('sa-sync-schedule-btn').onclick = () => {
         if (detectTimetablePageOnPage()) {
           const found = scrapeFullScheduleFromPage(true);
-          updateSyncStatusText(found.length > 0 ? `✅ تم تحديث وسحب (${found.length}) حصة للأسبوع الحالي.` : '⚠️ لم يُعثر على جدول حصص في هذه الصفحة.');
+          updateSyncStatusText(found.length > 0 ? `✅ تم تحديث وسحب (${found.length}) حصة لهذه المدرسة.` : '⚠️ لم يُعثر على جدول حصص في هذه الصفحة.');
           setTimeout(() => updateSyncStatusText(''), 3000);
         } else {
           navigateToSchedulePage();
@@ -1386,7 +1421,7 @@
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
     } catch (err) {
-      console.error('[SmartAttendance 51.5] buildAppUI error:', err);
+      console.error('[SmartAttendance 51.6] buildAppUI error:', err);
     }
   }
 
@@ -1410,14 +1445,31 @@
       if (!document.getElementById('sa-v51-app')) buildAppUI();
       updateRefreshButtonAvailability();
 
-      // 1) في صفحات الدخول / اختيار المدرسة / بوابة ولي الأمر (مدارس أبنائي، الحضور والغياب): الأداة مصغرة وتُجمد تماماً
+      // 1) في صفحات الدخول / اختيار المدرسة / بوابة ولي الأمر: الأداة مصغرة وتُجمد تماماً
       if (detectLoginOrSchoolPickerPage()) {
         if (schoolOpenTimer) { clearTimeout(schoolOpenTimer); schoolOpenTimer = null; }
         setAppPhase('IDLE_LOGIN');
         setManualLock(null);
         setStageState(ATTENDANCE_NAVIGATED_KEY, null);
+        setStageState(CURRENT_SLOT_ID_KEY, null);
+        setStageState(LAST_SCHOOL_KEY, '');
+        lastObservedSchoolKey = '';
+        activeStudentsList = [];
+        lastSignature = '';
+        lastScheduleRenderKey = '';
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
         return;
+      }
+
+      // اكتشاف تغيّر المدرسة/المرحلة (مثلاً من الثانوية إلى المتوسطة) وإعادة قراءة الجدول الحقيقي فوراً
+      const currentSchoolKey = detectCurrentSchoolKey();
+      if (currentSchoolKey && lastObservedSchoolKey && currentSchoolKey !== lastObservedSchoolKey) {
+        lastObservedSchoolKey = currentSchoolKey;
+        setStageState(LAST_SCHOOL_KEY, currentSchoolKey);
+        clearCurrentWeekDisplayAndRescrape();
+      } else if (currentSchoolKey && !lastObservedSchoolKey) {
+        lastObservedSchoolKey = currentSchoolKey;
+        setStageState(LAST_SCHOOL_KEY, currentSchoolKey);
       }
 
       if (waitingForLateReasonModal || detectAnyLateReasonModalOpen()) {
@@ -1425,7 +1477,7 @@
         return;
       }
 
-      // 2) بعد اختيار المدرسة وفتح صفحتها: انتظار قصير (1200ms) لاستقرار الصفحة ثم الفتح الكامل
+      // 2) بعد اختيار المدرسة وفتح صفحتها: انتظار قصير (1200ms) لاستقرار الصفحة ثم الفتح الكامل وقراءة الجدول الحقيقي
       let phase = getAppPhase();
       if (phase === 'IDLE_LOGIN') {
         if (currentUiMode !== 'minimized') applyUiMode('minimized');
@@ -1437,7 +1489,9 @@
             setManualLock('full');
             applyUiMode('full');
             switchTab('schedule');
-            if (detectTimetablePageOnPage()) scrapeFullScheduleFromPage(true);
+            if (detectTimetablePageOnPage()) {
+              scrapeFullScheduleFromPage(true);
+            }
           }, 1200);
         }
         return;
@@ -1498,7 +1552,7 @@
         }
       }
     } catch (e) {
-      console.error('[SmartAttendance 51.5] evaluate error:', e);
+      console.error('[SmartAttendance 51.6] evaluate error:', e);
     }
   }
 
