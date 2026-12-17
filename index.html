@@ -3,7 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>أداة التحضير الذكي | تصميم: عبد الرحمن الثقفي</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="التحضير الذكي" />
+  <meta name="theme-color" content="#0d9488" />
+  <title>التحضير الذكي | تصميم: عبد الرحمن الثقفي</title>
+  <script>
+    const manifestData = {
+      name: "التحضير الذكي",
+      short_name: "التحضير الذكي",
+      start_url: "https://schools.madrasati.sa",
+      scope: "https://schools.madrasati.sa",
+      display: "standalone",
+      background_color: "#f1f5f9",
+      theme_color: "#0d9488",
+      icons: [
+        {
+          src: "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="22" fill="#0d9488"/><circle cx="50" cy="34" r="14" fill="#fff"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z" fill="#fff"/></svg>'),
+          sizes: "192x192",
+          type: "image/svg+xml"
+        }
+      ]
+    };
+    const mBlob = new Blob([JSON.stringify(manifestData)], { type: "application/manifest+json" });
+    const mLink = document.createElement("link");
+    mLink.rel = "manifest";
+    mLink.href = URL.createObjectURL(mBlob);
+    document.head.appendChild(mLink);
+  </script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -68,7 +94,6 @@
       cursor: pointer;
       font-family: inherit;
     }
-    .btn:active { opacity: 0.85; }
     .btn-dark { background: #0f172a; color: #ffffff; }
     .btn-slate { background: #334155; color: #ffffff; }
     .btn-teal { background: #0d9488; color: #ffffff; }
@@ -79,12 +104,14 @@
       padding: 14px;
       box-shadow: 0 5px 15px rgba(15, 118, 110, 0.28);
     }
-    .status-msg {
-      text-align: center;
+    .hint {
       font-size: 13px;
-      font-weight: bold;
-      color: #065f46;
-      display: none;
+      color: #334155;
+      line-height: 1.6;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
     }
     .footer {
       text-align: center;
@@ -100,75 +127,39 @@
 <body>
   <div class="box">
     <div class="header">
-      <h1>أداة التحضير الذكي</h1>
+      <h1>التحضير الذكي</h1>
       <p>تصميم: عبد الرحمن الثقفي</p>
     </div>
 
     <div class="body">
-      <!-- أنظمة أبل -->
       <div class="section apple">
-        <div class="sec-title">🍎 أنظمة أبل (iPhone / iPad)</div>
-        <a class="btn btn-dark" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank">
-          1️⃣ تثبيت أداة الملحقات المجانية (Userscripts)
-        </a>
-        <button id="download-apple-userscript-btn" type="button" class="btn btn-teal">
-          2️⃣ تنزيل ملف أداة التحضير الذكي (smart-attendance.user.js)
-        </button>
-        <div id="apple-dl-status" class="status-msg">
-          ✅ تم تنزيل الملف! احفظه في مجلد Userscripts داخل تطبيق «الملفات» ليتفعل تلقائياً في Safari.
+        <div class="sec-title">🍎 اختصار الشاشة الرئيسية — iPhone / iPad</div>
+        <div class="hint">
+          من متصفح Safari اضغط زر المشاركة (↑) ثم اختر <b>«إضافة إلى الصفحة الرئيسية»</b> ليظهر اختصار <b>«التحضير الذكي»</b> على شاشتك الرئيسية ويفتح منصة مدرستي مباشرة.
         </div>
+        <a class="btn btn-dark" href="https://apps.apple.com/app/userscripts/id1463298887" target="_blank">
+          أداة الملحقات المجانية (Userscripts)
+        </a>
       </div>
 
-      <!-- أنظمة أندرويد والكمبيوتر -->
       <div class="section android">
-        <div class="sec-title">🤖 أنظمة أندرويد (Edge / Kiwi) والكمبيوتر</div>
-        <a class="btn btn-dark" href="https://play.google.com/store/apps/details?id=com.microsoft.emmx" target="_blank">
-          1️⃣ متصفح Microsoft Edge للأندرويد (يدعم الإضافات مجاناً)
-        </a>
+        <div class="sec-title">🤖 أندرويد (Edge) والكمبيوتر (Chrome / Edge)</div>
         <a class="btn btn-slate" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank">
-          2️⃣ تثبيت أداة الملحقات (Tampermonkey)
+          1️⃣ تثبيت مدير الإضافات (Tampermonkey)
         </a>
         <a class="btn btn-teal" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
-          3️⃣ تثبيت أداة التحضير الذكي مباشرة
+          2️⃣ تثبيت أداة التحضير الذكي مباشرة
         </a>
       </div>
 
-      <!-- الانتقال الآمن إلى منصتي -->
       <a class="btn btn-madrasati" href="https://schools.madrasati.sa" target="_blank">
-        🔒 الانتقال الآمن إلى منصة مدرستي
+        🔒 الانتقال المباشر إلى منصة مدرستي
       </a>
     </div>
 
     <div class="footer">
-      أداة التحضير الذكي — تصميم: عبد الرحمن الثقفي
+      التحضير الذكي — تصميم: عبد الرحمن الثقفي
     </div>
   </div>
-
-  <script>
-    // تنزيل ملف .user.js كملف فعلي جاهز للآيفون (Safari) دون فتح صفحة الأكواد الطويلة
-    document.getElementById('download-apple-userscript-btn').onclick = async function () {
-      const btn = this;
-      const status = document.getElementById('apple-dl-status');
-      btn.textContent = '⏳ جاري تجهيز ملف الأداة للتنزيل...';
-      try {
-        const res = await fetch('https://althagafi993.github.io/smart-attendance/smart-attendance.user.js?v=' + Date.now());
-        const code = await res.text();
-        const blob = new Blob([code], { type: 'application/octet-stream' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'smart-attendance.user.js';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        btn.textContent = '✅ تم تنزيل ملف أداة التحضير الذكي';
-        status.style.display = 'block';
-      } catch (e) {
-        btn.textContent = '2️⃣ تنزيل ملف أداة التحضير الذكي (smart-attendance.user.js)';
-        window.location.href = 'https://althagafi993.github.io/smart-attendance/smart-attendance.user.js';
-      }
-    };
-  </script>
 </body>
 </html>
