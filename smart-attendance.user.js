@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.2
-// @description  نسخة 51 المستقرة + إصلاح اختفاء الأداة + حصر تنقل الأسابيع داخل الجدول فقط + استيراد الطلاب الشامل. تصميم: عبد الرحمن الثقفي.
+// @version      51.3
+// @description  نسخة 51 المستقرة + إصلاح خطأ برمجي كان يمنع ظهور الأداة + حصر تنقل الأسابيع داخل الجدول فقط + استيراد الطلاب الشامل. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -14,7 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 51.2] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 51.3] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -112,15 +112,18 @@
 
   function extractPeriodOrder(periodText) {
     if (!periodText) return 99;
+    // الأرقام أولاً حتى لا تُقرأ "الحصة 12" أو "10" على أنها الحصة الأولى
+    const d0 = periodText.match(/\d+/);
+    if (d0 && Number(d0[0]) >= 1 && Number(d0[0]) <= 12) return Number(d0[0]);
     const map = [
-      { n: 1, k: ['الأولى', 'الاولى', '1'] },
-      { n: 2, k: ['الثانية', '2'] },
-      { n: 3, k: ['الثالثة', '3'] },
-      { n: 4, k: ['الرابعة', '4'] },
-      { n: 5, k: ['الخامسة', '5'] },
-      { n: 6, k: ['السادسة', '6'] },
-      { n: 7, k: ['السابعة', '7'] },
-      { n: 8, k: ['الثامنة', '8'] }
+      { n: 1, k: ['الأولى', 'الاولى'] },
+      { n: 2, k: ['الثانية'] },
+      { n: 3, k: ['الثالثة'] },
+      { n: 4, k: ['الرابعة'] },
+      { n: 5, k: ['الخامسة'] },
+      { n: 6, k: ['السادسة'] },
+      { n: 7, k: ['السابعة'] },
+      { n: 8, k: ['الثامنة'] }
     ];
     for (const item of map) {
       if (item.k.some(word => periodText.includes(word))) return item.n;
@@ -191,7 +194,8 @@
       }
     }
     const allContainers = Array.from(doc.querySelectorAll('form, div, section')).filter(el => {
-      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) continue;
+      // إصلاح v51.3: كانت هنا كلمة continue داخل filter وهي خطأ نحوي يمنع تحميل السكربت كاملاً
+      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
       if (!isElementVisible(el)) return false;
       const txt = (el.innerText || '').trim();
       return txt.length >= 4 && txt.length <= 500 && keywords.some(k => txt.includes(k));
@@ -1025,7 +1029,7 @@
         const pageTxt = document.body ? (document.body.innerText || '') : '';
         const hasError = pageTxt.includes('حدث خطأ') || pageTxt.includes('تعذر الحفظ') || pageTxt.includes('فشل الحفظ') || pageTxt.includes('غير مسموح');
         if (hasError) showAttendanceStatusPopup(false, 'تعذر اعتماد الحضور بعد إدخال سبب التأخير.');
-        else showAttendanceStatusPopup(true, `الحاضرون: <b>${pendingCountsForToast.present}</b>  |  الغائبون: <b>${pendingCountsForToast.absent}</b>`);
+        else showAttendanceStatusPopup(true, `الحاضرون: <b>${pendingCountsForToast.present}</b>  |  الغائبون: <b>${pendingCountsForToast.absent}</b>`);
       }
     }, 500);
   }
@@ -1272,7 +1276,7 @@
       `;
 
       targetRoot.appendChild(app);
-      console.log('[SmartAttendance 51.2] UI mounted.');
+      console.log('[SmartAttendance 51.3] UI mounted.');
 
       ['pointerup', 'touchend', 'click'].forEach(evName => {
         document.getElementById('sa-v51-mini-card').addEventListener(evName, handleManualExpand);
@@ -1330,7 +1334,7 @@
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
     } catch (err) {
-      console.error('[SmartAttendance 51.2] buildAppUI error:', err);
+      console.error('[SmartAttendance 51.3] buildAppUI error:', err);
     }
   }
 
@@ -1345,7 +1349,7 @@
       const bodyTxt = document.body ? (document.body.innerText || '') : '';
       const hasErrorMsg = bodyTxt.includes('حدث خطأ') || bodyTxt.includes('فشل') || bodyTxt.includes('تعذر الحفظ') || bodyTxt.includes('غير مسموح');
       if (hasErrorMsg) showAttendanceStatusPopup(false, 'تعذر اعتماد الحضور في منصة مدرستي.');
-      else showAttendanceStatusPopup(true, `الحاضرون: <b>${data.present}</b>  |  الغائبون: <b>${data.absent}</b>`);
+      else showAttendanceStatusPopup(true, `الحاضرون: <b>${data.present}</b>  |  الغائبون: <b>${data.absent}</b>`);
     } catch (e) {}
   }
 
@@ -1430,7 +1434,7 @@
         }
       }
     } catch (e) {
-      console.error('[SmartAttendance 51.2] evaluate error:', e);
+      console.error('[SmartAttendance 51.3] evaluate error:', e);
     }
   }
 
@@ -1519,7 +1523,7 @@
           if (pageTxt.includes('حدث خطأ') || pageTxt.includes('تعذر الحفظ') || pageTxt.includes('فشل الحفظ')) {
             showAttendanceStatusPopup(false, 'تعذر اعتماد الحضور في المنصة.');
           } else {
-            showAttendanceStatusPopup(true, `الحاضرون: <b>${presentCount}</b>  |  الغائبون: <b>${absentCount}</b>`);
+            showAttendanceStatusPopup(true, `الحاضرون: <b>${presentCount}</b>  |  الغائبون: <b>${absentCount}</b>`);
           }
         }, 1400);
       }, 180);
@@ -1527,7 +1531,7 @@
       setTimeout(() => {
         if (detectAnyLateReasonModalOpen()) { startWatchingLateReasonModal(presentCount, absentCount); return; }
         if (frameSaveClickedAck || activeStudentsList.some(s => s.fromFrame) || iframes.length > 0) {
-          showAttendanceStatusPopup(true, `الحاضرون: <b>${presentCount}</b>  |  الغائبون: <b>${absentCount}</b>`);
+          showAttendanceStatusPopup(true, `الحاضرون: <b>${presentCount}</b>  |  الغائبون: <b>${absentCount}</b>`);
         } else {
           showAttendanceStatusPopup(false, 'لم يتم العثور على زر الحفظ الرسمي.');
         }
