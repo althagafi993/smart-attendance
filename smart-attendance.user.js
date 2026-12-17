@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      52.0
-// @description  بحث وضغط آلي لزر «الحضور والتحفيز» داخل الصفحة والـ iframes لجلب الطلاب، وفتح تلقائي وسحب للجدول فور اختيار المدرسة. تصميم: عبد الرحمن الثقفي.
+// @version      52.1
+// @description  إصلاح ظهور الأداة الفوري مع الحفاظ على البحث الآلي لزر «الحضور والتحفيز» وفتح وسحب الجدول تلقائياً بعد اختيار المدرسة. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
@@ -15,6 +15,16 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
+
+  function safeJsonParse(raw, fallback) {
+    try {
+      if (!raw || typeof raw !== 'string') return fallback;
+      const parsed = JSON.parse(raw);
+      return (parsed && typeof parsed === 'object') ? parsed : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -139,7 +149,6 @@
     return href.includes('report') || href.includes('statistic') || href.includes('dashboard');
   }
 
-  // دالة موحّدة للبحث عن زر/رابط «الحضور والتحفيز» وضغطه داخل أي document (الصفحة أو iframe)
   function findAndClickAttendanceButtonInDoc(doc) {
     if (!doc) return { found: false };
     const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
@@ -400,11 +409,9 @@
     try { if (val === null || val === undefined) sessionStorage.removeItem(key); else sessionStorage.setItem(key, val); } catch (e) {}
     try { if (val === null || val === undefined) localStorage.removeItem(key); else localStorage.setItem(key, val); } catch (e) {}
     try {
-      const store = JSON.parse(window.name || '{}');
-      if (store && typeof store === 'object') {
-        if (val === null || val === undefined) delete store[key]; else store[key] = val;
-        window.name = JSON.stringify(store);
-      }
+      const store = safeJsonParse(window.name, {});
+      if (val === null || val === undefined) delete store[key]; else store[key] = val;
+      window.name = JSON.stringify(store);
     } catch (e) {}
   }
 
@@ -412,8 +419,8 @@
     try { const s = sessionStorage.getItem(key); if (s !== null) return s; } catch (e) {}
     try { const l = localStorage.getItem(key); if (l !== null) return l; } catch (e) {}
     try {
-      const store = JSON.parse(window.name || '{}');
-      if (store && typeof store === 'object' && key in store) return store[key];
+      const store = safeJsonParse(window.name, {});
+      if (key in store) return store[key];
     } catch (e) {}
     return null;
   }
@@ -431,7 +438,7 @@
 
   let memoryManualLock = getStageState(MANUAL_LOCK_KEY);
   let activeStudentsList = [];
-  let weeksCacheMap = {};
+  let weeksCacheMap = safeJsonParse(getStageState(WEEKS_CACHE_KEY), {});
   let currentWeekOffset = Number(getStageState(WEEK_OFFSET_KEY) || '0');
   let viewMode = getStageState(VIEW_MODE_KEY) || 'weekly';
   let selectedDayIdx = Number(getStageState(SELECTED_DAY_IDX_KEY) || String(Math.min(4, Math.max(0, new Date().getDay()))));
@@ -449,11 +456,6 @@
   let pendingCountsForToast = { present: 0, absent: 0 };
   let isSyncingWeek = false;
   let lastAutoStatusMsg = '';
-
-  try {
-    const rawMap = getStageState(WEEKS_CACHE_KEY);
-    if (rawMap) weeksCacheMap = JSON.parse(rawMap) || {};
-  } catch (e) { weeksCacheMap = {}; }
 
   function getAppPhase() { return getStageState(APP_PHASE_KEY) || 'IDLE_LOGIN'; }
   function setAppPhase(phase) { setStageState(APP_PHASE_KEY, phase); }
@@ -1055,7 +1057,6 @@
       return true;
     }
 
-    // إرسال أمر البحث وضغط زر «الحضور والتحفيز» لجميع الـ iframes
     document.querySelectorAll('iframe').forEach(f => {
       try { f.contentWindow.postMessage({ type: 'SA_V52_CLICK_ATT_BTN' }, '*'); } catch (e) {}
     });
@@ -1083,18 +1084,14 @@
   }
 
   function readLiveLessonFromPage() {
-    let clickedSlot = null;
-    try {
-      const raw = JSON.parse(getStageState(CLICKED_SLOT_DATA_KEY) || 'null');
-      if (raw && (Date.now() - raw.ts) < 25 * 60 * 1000) clickedSlot = raw;
-    } catch (e) {}
-
+    const clickedSlot = safeJsonParse(getStageState(CLICKED_SLOT_DATA_KEY), null);
+    const valid = clickedSlot && (Date.now() - (clickedSlot.ts || 0)) < 25 * 60 * 1000;
     return {
-      periodNumber: clickedSlot?.periodFromRow || '—',
-      lessonName: clickedSlot?.subjectName || '—',
-      subjectName: clickedSlot?.subjectName || '—',
-      gradeName: clickedSlot?.gradeName || '—',
-      sectionCode: clickedSlot?.sectionCode || '—'
+      periodNumber: valid ? (clickedSlot.periodFromRow || '—') : '—',
+      lessonName: valid ? (clickedSlot.subjectName || '—') : '—',
+      subjectName: valid ? (clickedSlot.subjectName || '—') : '—',
+      gradeName: valid ? (clickedSlot.gradeName || '—') : '—',
+      sectionCode: valid ? (clickedSlot.sectionCode || '—') : '—'
     };
   }
 
@@ -1333,7 +1330,9 @@
 
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
-    } catch (err) {}
+    } catch (err) {
+      console.error('SmartAttendance buildAppUI error:', err);
+    }
   }
 
   function checkPendingPostReloadSaveResult() {
@@ -1341,8 +1340,8 @@
       const raw = getStageState(PENDING_SAVE_RESULT_KEY);
       if (!raw) return;
       setStageState(PENDING_SAVE_RESULT_KEY, null);
-      const data = JSON.parse(raw);
-      if (!data || (Date.now() - data.ts) > 20000) return;
+      const data = safeJsonParse(raw, null);
+      if (!data || (Date.now() - (data.ts || 0)) > 20000) return;
       if (detectAnyLateReasonModalOpen()) { startWatchingLateReasonModal(data.present, data.absent); return; }
       const bodyTxt = document.body ? (document.body.innerText || '') : '';
       const hasErrorMsg = bodyTxt.includes('حدث خطأ') || bodyTxt.includes('فشل') || bodyTxt.includes('تعذر الحفظ') || bodyTxt.includes('غير مسموح');
@@ -1356,7 +1355,6 @@
       if (!document.getElementById('sa-v52-app')) buildAppUI();
       updateRefreshButtonAvailability();
 
-      // الحالة 1: تسجيل الدخول أو اختيار المدرسة -> الأداة مصغّرة دائماً
       if (detectLoginOrSchoolPickerPage()) {
         setAppPhase('IDLE_LOGIN');
         setManualLock(null);
@@ -1369,7 +1367,6 @@
         return;
       }
 
-      // انتقال تلقائي مباشر بعد اختيار المدرسة والدخول للوحة المعلم
       let phase = getAppPhase();
       if (phase === 'IDLE_LOGIN') {
         phase = 'SCHEDULE_VIEW';
@@ -1388,13 +1385,11 @@
         if (currentUiMode !== 'full') applyUiMode('full');
       }
 
-      // الحالة 2: استعراض الجدول -> سحب تلقائي للجدول فقط بدون أي لمس للطلاب
       if (phase === 'SCHEDULE_VIEW') {
         if (detectTimetablePageOnPage() && !isSyncingWeek) scrapeFullScheduleFromPage(false);
         return;
       }
 
-      // الحالة 3: المعلم ضغط على حصة -> بحث وضغط زر «الحضور والتحفيز» وجلب الطلاب
       if (phase === 'ATTENDING_SLOT') {
         const meta = readLiveLessonFromPage();
         if (document.getElementById('sa-disp-pnum')) {
@@ -1552,6 +1547,8 @@
   }
 
   buildAppUI();
+  setTimeout(buildAppUI, 300);
+  setTimeout(buildAppUI, 1000);
   document.addEventListener('DOMContentLoaded', () => { buildAppUI(); evaluateCurrentStageAndMode(false); });
   window.addEventListener('load', () => { buildAppUI(); evaluateCurrentStageAndMode(false); });
   setInterval(() => { buildAppUI(); evaluateCurrentStageAndMode(false); }, 700);
