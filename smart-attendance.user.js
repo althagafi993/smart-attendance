@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.9
-// @description  سحب تلقائي للجدول فور اختيار المدرسة + استيراد الطلاب تلقائياً دون تصغير الأداة + العودة لنفس الأسبوع واليوم بعد التحضير + تحسين الوضع الأفقي (Landscape) للجوال. تصميم: عبد الرحمن الثقفي.
+// @version      52.0
+// @description  مبني على 51.9: منع الانتقال التلقائي إلى «مدارس الأبناء» على متصفح إيدج (أندرويد) والانتظار حتى اختيار المدرسة وظهور واجهة المعلم + توافق كامل مع إضافة Userscripts المجانية على سفاري iOS. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -14,7 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 51.9] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 52.0] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -223,60 +223,19 @@
 
       /* تحسين خاص للوضع الأفقي (Landscape) في الأجهزة الذكية */
       @media (orientation: landscape) and (max-height: 550px) {
-        #sa-v51-header {
-          padding: 4px 12px !important;
-        }
-        #sa-v51-header-title {
-          font-size: 13px !important;
-        }
-        #sa-v51-header-sub {
-          display: none !important;
-        }
-        #sa-min-toggle-btn {
-          width: 30px !important;
-          height: 30px !important;
-          font-size: 18px !important;
-          border-radius: 7px !important;
-        }
-        #sa-v51-tabs-row {
-          padding: 4px 10px 2px !important;
-          gap: 6px !important;
-        }
-        #sa-tab-schedule-btn, #sa-tab-att-btn {
-          padding: 5px 8px !important;
-          font-size: 12px !important;
-          border-radius: 8px !important;
-        }
-        #sa-pane-schedule {
-          padding: 4px 10px 8px !important;
-          gap: 5px !important;
-        }
-        #sa-period-card {
-          padding: 4px 10px !important;
-          flex-direction: row !important;
-          justify-content: center !important;
-          gap: 10px !important;
-        }
-        #sa-nav-prev-btn, #sa-nav-next-btn {
-          width: 28px !important;
-          height: 28px !important;
-          font-size: 16px !important;
-        }
-        #sa-period-title-text {
-          display: none !important;
-        }
-        #sa-period-range-text {
-          font-size: 12.5px !important;
-          margin-top: 0 !important;
-        }
-        #sa-sync-schedule-btn {
-          padding: 6px !important;
-          font-size: 12px !important;
-        }
-        #sa-week-columns-wrap:not(.sa-daily-mode) {
-          grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-          gap: 5px !important;
-        }
+        #sa-v51-header { padding: 4px 12px !important; }
+        #sa-v51-header-title { font-size: 13px !important; }
+        #sa-v51-header-sub { display: none !important; }
+        #sa-min-toggle-btn { width: 30px !important; height: 30px !important; font-size: 18px !important; border-radius: 7px !important; }
+        #sa-v51-tabs-row { padding: 4px 10px 2px !important; gap: 6px !important; }
+        #sa-tab-schedule-btn, #sa-tab-att-btn { padding: 5px 8px !important; font-size: 12px !important; border-radius: 8px !important; }
+        #sa-pane-schedule { padding: 4px 10px 8px !important; gap: 5px !important; }
+        #sa-period-card { padding: 4px 10px !important; flex-direction: row !important; justify-content: center !important; gap: 10px !important; }
+        #sa-nav-prev-btn, #sa-nav-next-btn { width: 28px !important; height: 28px !important; font-size: 16px !important; }
+        #sa-period-title-text { display: none !important; }
+        #sa-period-range-text { font-size: 12.5px !important; margin-top: 0 !important; }
+        #sa-sync-schedule-btn { padding: 6px !important; font-size: 12px !important; }
+        #sa-week-columns-wrap:not(.sa-daily-mode) { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; gap: 5px !important; }
       }
     `;
     (document.head || document.documentElement).appendChild(style);
@@ -624,17 +583,50 @@
     if (detectTimetablePageOnPage()) scrapeFullScheduleFromPage(true);
   }
 
+  // كشف صارم لصفحات تسجيل الدخول، اختيار المدرسة، أو بوابة ولي الأمر (مدارس الأبناء)
   function detectLoginOrSchoolPickerPage() {
     const hrefLower = location.href.toLowerCase();
     const pageText = document.body ? (document.body.innerText || '') : '';
-    const isAuthOrPicker = hrefLower.includes('login') || hrefLower.includes('signin') || hrefLower.includes('selectschool') || hrefLower.includes('changeschool') || pageText.includes('اختر المدرسة') || pageText.includes('اختيار المدرسة') || pageText.includes('تسجيل الدخول');
-    const isParentPortal = pageText.includes('مدارس أبنائي') || pageText.includes('بيانات أبنائي') || pageText.includes('تابع حضور أبنائك') || pageText.includes('تقديم عذر غياب');
+    const isAuthOrPicker = (
+      hrefLower.includes('login') ||
+      hrefLower.includes('signin') ||
+      hrefLower.includes('selectschool') ||
+      hrefLower.includes('changeschool') ||
+      hrefLower.includes('parent') ||
+      hrefLower.includes('guardian') ||
+      hrefLower.includes('children') ||
+      pageText.includes('اختر المدرسة') ||
+      pageText.includes('اختيار المدرسة') ||
+      pageText.includes('تسجيل الدخول')
+    );
+    const isParentPortal = (
+      pageText.includes('مدارس أبنائي') ||
+      pageText.includes('بيانات أبنائي') ||
+      pageText.includes('تابع حضور أبنائك') ||
+      pageText.includes('تقديم عذر غياب') ||
+      pageText.includes('حضور وغياب الأبناء')
+    );
     return isAuthOrPicker || isParentPortal;
+  }
+
+  // التحقق من أن المستخدم دخل فعلياً إلى واجهة «المعلم» داخل مدرسة مختارة
+  function isTeacherWorkspaceReady() {
+    if (detectLoginOrSchoolPickerPage()) return false;
+    const pageText = document.body ? (document.body.innerText || '') : '';
+    const hasTeacherMenu = (
+      pageText.includes('المقررات والمصادر') ||
+      pageText.includes('إدارة الحصص') ||
+      pageText.includes('الجدول الأسبوعي للمعلم') ||
+      pageText.includes('قائمة الطلاب') ||
+      pageText.includes('سجلات المتابعة اليومية')
+    );
+    return hasTeacherMenu || detectTimetablePageOnPage();
   }
 
   function detectTimetablePageOnPage() {
     const hrefLower = location.href.toLowerCase();
     const pathOnly = hrefLower.split('?')[0];
+    if (pathOnly.includes('parent') || pathOnly.includes('children') || pathOnly.includes('guardian')) return false;
     const pageText = document.body ? (document.body.innerText || '') : '';
     const daysCount = ['الأحد', 'الاحد', 'الاثنين', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس']
       .filter(d => pageText.includes(d)).length;
@@ -1128,7 +1120,10 @@
     if (b) b.remove();
   }
 
+  // انتقال آمن إلى «الجدول الدراسي للمعلم» مع استبعاد تام لروابط الأبناء وأولياء الأمور
   function navigateToSchedulePage() {
+    if (!isTeacherWorkspaceReady()) return;
+
     hideLateReasonBanner();
     waitingForLateReasonModal = false;
     if (lateReasonWatcherTimer) { clearInterval(lateReasonWatcherTimer); lateReasonWatcherTimer = null; }
@@ -1144,13 +1139,17 @@
 
     const scheduleLink = Array.from(document.querySelectorAll('a[href]')).find(a => {
       if (a.closest('#sa-v51-app')) return false;
-      const txt = (a.innerText || '').trim();
+      const txt = getControlLabel(a);
       const href = (a.getAttribute('href') || '').toLowerCase();
-      return (txt === 'الجدول الدراسي' || txt === 'الجدول المدرسي' || href.includes('schedule')) && !href.includes('lesson');
+      // استبعاد أي رابط خاص بالأبناء أو أولياء الأمور أو الغياب أو التقارير
+      if (href.includes('parent') || href.includes('children') || href.includes('guardian') || href.includes('family') || href.includes('attendance') || href.includes('lesson')) return false;
+      if (txt.includes('أبنائ') || txt.includes('الأبناء') || txt.includes('غياب') || txt.includes('حضور') || txt.includes('تقرير')) return false;
+      return (txt === 'الجدول الدراسي' || txt === 'الجدول المدرسي' || txt.includes('الجدول الأسبوعي للمعلم') || href.includes('/teacher/schedule') || href.includes('timetable'));
     });
 
-    if (scheduleLink) scheduleLink.click();
-    else window.location.href = 'https://schools.madrasati.sa/Home/Index';
+    if (scheduleLink && scheduleLink.href) {
+      window.location.href = scheduleLink.href;
+    }
   }
 
   function showAttendanceStatusPopup(isSuccess, subDetail) {
@@ -1266,7 +1265,6 @@
         }
         return true;
       }
-      // ضغط مزدوج لتأكيد فتح الحضور والتحفيز
       triggerFullClick(targetEl);
       setTimeout(() => { if (activeStudentsList.length === 0) triggerFullClick(targetEl); }, 350);
       return true;
@@ -1534,7 +1532,7 @@
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
     } catch (err) {
-      console.error('[SmartAttendance 51.9] buildAppUI error:', err);
+      console.error('[SmartAttendance 52.0] buildAppUI error:', err);
     }
   }
 
@@ -1558,7 +1556,8 @@
       if (!document.getElementById('sa-v51-app')) buildAppUI();
       updateRefreshButtonAvailability();
 
-      if (detectLoginOrSchoolPickerPage()) {
+      // 1. إذا كان في صفحة تسجيل الدخول أو اختيار المدرسة أو مدارس الأبناء: تبقى الأداة مصغّرة تماماً ولا تنفذ أي انتقال
+      if (detectLoginOrSchoolPickerPage() || !isTeacherWorkspaceReady()) {
         if (schoolOpenTimer) { clearTimeout(schoolOpenTimer); schoolOpenTimer = null; }
         setAppPhase('IDLE_LOGIN');
         setManualLock(null);
@@ -1596,7 +1595,7 @@
         if (!schoolOpenTimer) {
           schoolOpenTimer = setTimeout(() => {
             schoolOpenTimer = null;
-            if (detectLoginOrSchoolPickerPage()) return;
+            if (!isTeacherWorkspaceReady()) return;
             setAppPhase('SCHEDULE_VIEW');
             setManualLock('full');
             applyUiMode('full');
@@ -1670,7 +1669,7 @@
         }
       }
     } catch (e) {
-      console.error('[SmartAttendance 51.9] evaluate error:', e);
+      console.error('[SmartAttendance 52.0] evaluate error:', e);
     }
   }
 
