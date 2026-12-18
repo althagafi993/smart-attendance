@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      51.7
-// @description  مبني على 51.6: فتح الحصة فعلياً في الخلفية عند الضغط عليها (href / onclick / DOM fallback) + الضغط التلقائي على «الحضور والتحفيز» + استيراد الطلاب فوراً + عزل كاش لكل مدرسة + جدول عرضي متجاوب. تصميم: عبد الرحمن الثقفي.
+// @version      51.8
+// @description  مبني على 51.7: إصلاح الضغط التلقائي على زر «الحضور والتحفيز» داخل صفحة إدارة الحصص (انتقال مباشر بالرابط أو نقرة MouseEvent كاملة) + استيراد الطلاب فوراً. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -14,7 +14,7 @@
   'use strict';
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 51.7] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 51.8] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -151,7 +151,9 @@
 
   function getControlLabel(el) {
     if (!el) return '';
-    return (el.innerText || el.textContent || el.value || el.getAttribute('title') || el.getAttribute('aria-label') || '').trim();
+    return (el.innerText || el.textContent || el.value || el.getAttribute('title') || el.getAttribute('aria-label') || '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   function isElementVisible(el) {
@@ -160,6 +162,24 @@
     if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
     const rect = el.getBoundingClientRect();
     return rect.width > 12 && rect.height > 12;
+  }
+
+  function triggerFullClick(el) {
+    if (!el) return;
+    try {
+      const linkEl = el.tagName === 'A' ? el : el.closest('a');
+      const rawHref = linkEl ? (linkEl.getAttribute('href') || '').trim() : '';
+      if (linkEl && rawHref && rawHref !== '#' && !rawHref.toLowerCase().startsWith('javascript:')) {
+        window.location.href = linkEl.href;
+        return;
+      }
+      ['mousedown', 'mouseup', 'click'].forEach(evType => {
+        el.dispatchEvent(new MouseEvent(evType, { bubbles: true, cancelable: true, view: window }));
+      });
+      if (typeof el.click === 'function') el.click();
+    } catch (e) {
+      try { el.click(); } catch (err) {}
+    }
   }
 
   function injectResponsiveStyles() {
@@ -204,30 +224,61 @@
     (document.head || document.documentElement).appendChild(style);
   }
 
+  // تحديد دقيق لزر «الحضور والتحفيز» داخل صفحة إدارة الحصص
   function findAttendanceButtonInDoc(doc) {
     if (!doc) return null;
     const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
-    const candidates = Array.from(doc.querySelectorAll('a, button, span, div[onclick], [role="tab"], input[type="button"], input[type="submit"]')).filter(el => {
+
+    const interactiveEls = Array.from(doc.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"], [role="tab"], [onclick]')).filter(el => {
       if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
       if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu, .navbar, [role="navigation"]')) return false;
+      if (!isElementVisible(el)) return false;
+
       const txt = getControlLabel(el);
       const href = (el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '').toLowerCase();
-      if (txt && txt.length <= 45) {
-        if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول') || txt.includes('أبنائ') || txt.includes('عذر غياب')) return false;
+
+      if (txt && txt.length <= 50) {
+        if (txt.includes('تقرير') || txt.includes('تقارير') || txt.includes('إحصائيات') || txt.includes('الجدول') || txt.includes('أبنائ') || txt.includes('عذر غياب') || txt.includes('طباعة') || txt.includes('مشاهدة تفاصيل')) {
+          return false;
+        }
         if (allowedPhrases.some(p => txt === p || txt.includes(p))) return true;
       }
-      if (href && (href.includes('lessonattendance') || href.includes('studentattendance') || href.includes('attend')) && !href.includes('report') && !href.includes('parent') && !href.includes('children')) {
+      if (href && (href.includes('lessonattendance') || href.includes('studentattendance') || href.includes('attendance')) && !href.includes('report') && !href.includes('parent') && !href.includes('children')) {
         return true;
       }
       return false;
     });
-    if (candidates.length === 0) return null;
-    candidates.sort((a, b) => {
-      const aExact = getControlLabel(a).includes('الحضور والتحفيز') ? 0 : 1;
-      const bExact = getControlLabel(b).includes('الحضور والتحفيز') ? 0 : 1;
-      return aExact - bExact;
+
+    if (interactiveEls.length > 0) {
+      interactiveEls.sort((a, b) => {
+        const score = (el) => {
+          const t = getControlLabel(el);
+          let s = 10;
+          if (t === 'الحضور والتحفيز') s -= 6;
+          else if (t.includes('الحضور والتحفيز')) s -= 4;
+          if (el.tagName === 'A' || el.tagName === 'BUTTON') s -= 2;
+          return s;
+        };
+        return score(a) - score(b);
+      });
+      return interactiveEls[0];
+    }
+
+    // بحث احتياطي في span/div إذا لم يكن الزر من نوع a أو button
+    const fallbackEls = Array.from(doc.querySelectorAll('span, div')).filter(el => {
+      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
+      if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu, .navbar, [role="navigation"]')) return false;
+      if (!isElementVisible(el)) return false;
+      const txt = getControlLabel(el);
+      return txt === 'الحضور والتحفيز' || (txt.length <= 25 && txt.includes('الحضور والتحفيز'));
     });
-    return candidates[0];
+
+    if (fallbackEls.length > 0) {
+      const target = fallbackEls[fallbackEls.length - 1];
+      return target.closest('a, button, [role="button"], [onclick]') || target;
+    }
+
+    return null;
   }
 
   function detectLateReasonModalInDoc(doc) {
@@ -413,15 +464,7 @@
         if (ev.data.type === 'SA_V51_FORCE_SCAN') scanFrameStudents(true);
         else if (ev.data.type === 'SA_V51_CLICK_ATT_BTN') {
           const targetEl = findAttendanceButtonInDoc(document);
-          if (targetEl) {
-            const linkEl = targetEl.tagName === 'A' ? targetEl : targetEl.closest('a');
-            const rawHref = linkEl ? (linkEl.getAttribute('href') || '') : '';
-            if (linkEl && rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript')) {
-              window.location.href = linkEl.href;
-            } else {
-              targetEl.click();
-            }
-          }
+          if (targetEl) triggerFullClick(targetEl);
         } else if (ev.data.type === 'SA_V51_SET_STATE') {
           const row = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`);
           if (row) applyDomRowState(row, ev.data.present);
@@ -617,7 +660,6 @@
     }
   }
 
-  // استخراج العنصر القابل للنقر داخل خلية الحصة (يدعم href و onclick و div/span)
   function findClickableTargetInCell(cell) {
     if (!cell) return null;
     const directLink = cell.querySelector('a[href], a[onclick], button, [onclick], [data-href]');
@@ -626,32 +668,23 @@
     return cell.firstElementChild || cell;
   }
 
-  // فتح الحصة فعلياً في الخلفية بأكثر من طبقة
   function openSlotInBackground(slot) {
     if (!slot) return false;
 
-    // 1) إذا كان لها رابط حقيقي مباشر
     if (slot.href && !slot.href.endsWith('#') && !slot.href.toLowerCase().startsWith('javascript:')) {
       window.location.href = slot.href;
       return true;
     }
 
-    // 2) البحث عن الخلية الحية في جدول الصفحة بالمعرّف `data-sa-slot-key` والضغط عليها فعلياً
     const liveCell = document.querySelector(`[data-sa-slot-key="${slot.id}"]`);
     if (liveCell) {
       const clickTarget = findClickableTargetInCell(liveCell);
       if (clickTarget) {
-        const rawHref = (clickTarget.getAttribute && clickTarget.getAttribute('href')) || clickTarget.getAttribute?.('data-href') || '';
-        if (rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript:')) {
-          window.location.href = clickTarget.href || rawHref;
-          return true;
-        }
-        clickTarget.click();
+        triggerFullClick(clickTarget);
         return true;
       }
     }
 
-    // 3) إذا لم نكن في صفحة الجدول حالياً: نحفظ الحصة المعلقة وننتقل للجدول ليضغط عليها تلقائياً
     setStageState(PENDING_AUTO_OPEN_SLOT_KEY, slot.id);
     if (!detectTimetablePageOnPage()) {
       navigateToSchedulePage();
@@ -717,8 +750,6 @@
           else subjectName = cleanedRest.slice(0, 35) || 'حصة دراسية';
 
           const slotId = `${getWeekCacheKey(currentWeekOffset)}_${dayName}_${periodOrder}_${subjectName}_${gradeName}_${sectionCode}`.replace(/\s+/g, '_');
-
-          // وسم الخلية الحقيقية في الصفحة لإمكانية النقر عليها لاحقاً في الخلفية
           cell.setAttribute('data-sa-slot-key', slotId);
 
           const clickEl = findClickableTargetInCell(cell);
@@ -750,7 +781,6 @@
         renderScheduleDashboard(true);
       }
 
-      // إذا كان هناك ضغطة حصة معلّقة بانتظار فتح صفحة الجدول، نفتحها فوراً
       const pendingSlotId = getStageState(PENDING_AUTO_OPEN_SLOT_KEY);
       if (pendingSlotId) {
         const pendingSlot = extracted.find(s => s.id === pendingSlotId);
@@ -1004,15 +1034,11 @@
 
         const statusEl = document.getElementById('sa-auto-status');
         if (statusEl) {
-          statusEl.textContent = `⏳ جاري فتح حصة (${slot.subjectName}) في الخلفية والبحث عن زر «الحضور والتحفيز»...`;
+          statusEl.textContent = `⏳ جاري فتح حصة (${slot.subjectName}) في الخلفية والضغط على «الحضور والتحفيز»...`;
           statusEl.style.color = '#0f766e';
         }
 
-        const opened = openSlotInBackground(slot);
-        if (!opened && statusEl) {
-          statusEl.textContent = '⚠️ لم يتم العثور على رابط الحصة — افتح صفحة الجدول الدراسي أولاً.';
-          statusEl.style.color = '#991b1b';
-        }
+        openSlotInBackground(slot);
       };
     });
   }
@@ -1174,15 +1200,15 @@
     const targetEl = findAttendanceButtonInDoc(document);
     if (targetEl) {
       const linkEl = targetEl.tagName === 'A' ? targetEl : targetEl.closest('a');
-      const rawHref = linkEl ? (linkEl.getAttribute('href') || '') : '';
-      if (linkEl && rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript')) {
+      const rawHref = linkEl ? (linkEl.getAttribute('href') || '').trim() : '';
+      if (linkEl && rawHref && rawHref !== '#' && !rawHref.toLowerCase().startsWith('javascript:')) {
         if (getStageState(ATTENDANCE_NAVIGATED_KEY) !== linkEl.href) {
           setStageState(ATTENDANCE_NAVIGATED_KEY, linkEl.href);
           window.location.href = linkEl.href;
         }
         return true;
       }
-      targetEl.click();
+      triggerFullClick(targetEl);
       return true;
     }
 
@@ -1206,7 +1232,7 @@
     if (getAppPhase() !== 'ATTENDING_SLOT' || detectLoginOrSchoolPickerPage()) return;
     if (proactiveAutoClickedDone || activeStudentsList.length > 0) return;
     proactiveAutoClickedDone = true;
-    [300, 1000, 1800, 2800].forEach((delay, idx) => {
+    [250, 900, 1700, 2600].forEach((delay, idx) => {
       setTimeout(() => { if (activeStudentsList.length === 0 && getAppPhase() === 'ATTENDING_SLOT' && !detectLoginOrSchoolPickerPage()) triggerInstantStudentFetch(idx === 0); }, delay);
     });
   }
@@ -1444,7 +1470,7 @@
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
     } catch (err) {
-      console.error('[SmartAttendance 51.7] buildAppUI error:', err);
+      console.error('[SmartAttendance 51.8] buildAppUI error:', err);
     }
   }
 
@@ -1554,7 +1580,7 @@
         if (foundRows.length === 0 && activeStudentsList.length === 0) {
           runProactiveRefreshButtonPress();
           const now = Date.now();
-          if ((now - lastAttendanceActionTime) > 1200) {
+          if ((now - lastAttendanceActionTime) > 1000) {
             openLessonAttendanceSafely();
             lastAttendanceActionTime = now;
           }
@@ -1569,7 +1595,7 @@
         }
       }
     } catch (e) {
-      console.error('[SmartAttendance 51.7] evaluate error:', e);
+      console.error('[SmartAttendance 51.8] evaluate error:', e);
     }
   }
 
