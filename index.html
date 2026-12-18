@@ -13,16 +13,17 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;back
 .wrap{max-width:720px;margin:0 auto;padding:18px 16px 40px}
 header{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border-radius:18px;padding:22px 18px;text-align:center}
 header h1{margin:0 0 6px;font-size:22px}
-header p{margin:0;opacity:.92;font-size:14.5px}
+header p.by{margin:0;opacity:.92;font-size:14px}
+.btn.go{background:#fff;color:var(--pri2);margin-top:14px}
 .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
 .tab{border:1.5px solid var(--bd);background:var(--card);color:var(--tx);padding:12px 6px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
 .tab[aria-selected=true]{background:var(--pri);border-color:var(--pri);color:#fff}
 .panel{display:none}.panel.on{display:block}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-bottom:14px}
-.card h2{margin:0 0 8px;font-size:17px}
+.card h2{margin:0 0 6px;font-size:17px}
 .badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--pri);color:#fff;margin-inline-start:6px}
 .badge.alt{background:var(--mut)}
-ol{margin:8px 0 0;padding-inline-start:22px}
+ul{margin:8px 0 0;padding-inline-start:20px}
 li{margin-bottom:6px}
 .btn{display:block;width:100%;text-align:center;text-decoration:none;border:none;background:var(--pri);color:#fff;padding:14px;border-radius:12px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;margin-top:10px;touch-action:manipulation}
 .btn.sec{background:transparent;color:var(--pri);border:1.5px solid var(--pri)}
@@ -36,7 +37,8 @@ footer{text-align:center;color:var(--mut);font-size:12.5px;margin-top:20px}
 <div class="wrap">
 <header>
   <h1>📋 أداة التحضير الذكي لمنصة مدرستي</h1>
-  <p>تعمل على سفاري (آيفون/آيباد) وأندرويد وسطح المكتب</p>
+  <p class="by">تصميم عبد الرحمن الثقفي</p>
+  <a class="btn go" href="https://madrasati.sa" target="_blank" rel="noopener">🏫 الذهاب إلى منصة مدرستي</a>
 </header>
 
 <div class="tabs" role="tablist">
@@ -49,27 +51,22 @@ footer{text-align:center;color:var(--mut);font-size:12.5px;margin-top:20px}
 <section class="panel" id="p-ios">
   <div class="card">
     <h2>الطريقة الموصى بها <span class="badge">مجانية</span></h2>
-    <p style="margin:0">سفاري على iOS يدعم الإضافات منذ iOS 15، ومنها إضافة <b>Userscripts</b> المجانية من App Store، وهي تشغّل الأداة تلقائياً كل مرة تفتح فيها مدرستي.</p>
-    <ol>
+    <ul>
       <li>ثبّت تطبيق <b>Userscripts</b> من App Store.</li>
-      <li>افتح <b>الإعدادات ← Safari ← الامتدادات ← Userscripts</b> وفعّله، واختر «السماح» لموقع madrasati.sa.</li>
-      <li>من التطبيق اضغط <b>Set Userscripts Directory</b> واختر مجلداً في «الملفات».</li>
-      <li>اضغط زر التثبيت أدناه في سفاري ثم زر Userscripts (أيقونة <b>aA</b> ← Userscripts) واختر <b>Install</b>.</li>
-      <li>افتح madrasati.sa وستظهر الأداة تلقائياً.</li>
-    </ol>
+      <li>الإعدادات ← Safari ← الامتدادات ← فعّله واسمح لـ madrasati.sa.</li>
+      <li>افتح التطبيق واختر مجلداً عبر <b>Set Directory</b>.</li>
+      <li>اضغط «تثبيت الأداة»، ثم <b>aA</b> ← Userscripts ← <b>Install</b>.</li>
+    </ul>
     <a class="btn" data-install href="smart-attendance.user.js">⬇️ تثبيت الأداة</a>
-    <div class="note">بديل مدفوع: Tampermonkey لسفاري، أو Stay. وتعمل بنفس الرابط.</div>
   </div>
   <div class="card">
     <h2>بدون إضافات <span class="badge alt">احتياطية</span></h2>
-    <p style="margin:0">أداة «إشارة مرجعية ذكية» تُشغّل الأداة بضغطة واحدة بعد تسجيل الدخول.</p>
-    <ol>
-      <li>اضغط «نسخ الرابط» أدناه.</li>
-      <li>في سفاري أضف أي صفحة إلى المفضلة (زر المشاركة ← إضافة إشارة مرجعية).</li>
-      <li>افتح المفضلة ← تعديل، وافتح الإشارة، واستبدل عنوانها بالرابط المنسوخ.</li>
-      <li>داخل مدرستي افتح المفضلة واضغط الإشارة لتشغيل الأداة.</li>
-    </ol>
-    <button class="btn sec" data-copy>📋 نسخ رابط الأداة الاحتياطي</button>
+    <ul>
+      <li>انسخ الرابط، وأضف أي صفحة إلى المفضلة.</li>
+      <li>عدّل الإشارة وضع الرابط مكان عنوانها.</li>
+      <li>داخل مدرستي اضغط الإشارة لتشغيل الأداة.</li>
+    </ul>
+    <button class="btn sec" data-copy>📋 نسخ الرابط الاحتياطي</button>
   </div>
 </section>
 
@@ -77,48 +74,41 @@ footer{text-align:center;color:var(--mut);font-size:12.5px;margin-top:20px}
 <section class="panel" id="p-android">
   <div class="card">
     <h2>الطريقة الموصى بها <span class="badge">مجانية</span></h2>
-    <p style="margin:0">متصفح كروم على أندرويد لا يدعم الإضافات إطلاقاً، لذلك استخدم متصفحاً بنفس سهولة كروم يدعمها:</p>
-    <ol>
-      <li>ثبّت <b>Microsoft Edge</b> أو <b>Firefox</b> من Google Play.</li>
-      <li>من قائمة المتصفح افتح <b>الإضافات</b> وثبّت <b>Tampermonkey</b> (أو Violentmonkey).</li>
-      <li>اضغط زر التثبيت أدناه، وسيعرض Tampermonkey شاشة التثبيت، اضغط <b>Install</b>.</li>
-      <li>افتح madrasati.sa وستعمل الأداة تلقائياً.</li>
-    </ol>
+    <ul>
+      <li>كروم لا يدعم الإضافات، فاستخدم <b>Edge</b> أو <b>Firefox</b>.</li>
+      <li>ثبّت إضافة <b>Tampermonkey</b> من قائمة الإضافات.</li>
+      <li>اضغط «تثبيت الأداة» ثم <b>Install</b>.</li>
+    </ul>
     <a class="btn" data-install href="smart-attendance.user.js">⬇️ تثبيت الأداة</a>
   </div>
   <div class="card">
-    <h2>إن أردت البقاء على كروم <span class="badge alt">احتياطية</span></h2>
-    <ol>
-      <li>اضغط «نسخ الرابط» أدناه.</li>
-      <li>افتح madrasati.sa في كروم وسجّل الدخول.</li>
-      <li>اضغط شريط العنوان، <b>اكتب</b> كلمة <code>javascript:</code> بيدك أولاً (كروم يحذفها عند اللصق)، ثم الصق بعدها بقية الرابط واضغط Enter.</li>
-    </ol>
-    <button class="btn sec" data-copy>📋 نسخ رابط الأداة الاحتياطي</button>
-    <div class="note">يمكنك حفظه كإشارة مرجعية باسم «تحضير» وتشغيله بالبحث عن اسمها في شريط العنوان.</div>
+    <h2>على كروم <span class="badge alt">احتياطية</span></h2>
+    <ul>
+      <li>انسخ الرابط وافتح مدرستي وسجّل الدخول.</li>
+      <li>اكتب <code>javascript:</code> بيدك في شريط العنوان ثم الصق بقية الرابط وEnter.</li>
+    </ul>
+    <button class="btn sec" data-copy>📋 نسخ الرابط الاحتياطي</button>
   </div>
 </section>
 
 <!-- Desktop -->
 <section class="panel" id="p-desktop">
   <div class="card">
-    <h2>كروم / إيدج / فايرفوكس / سفاري (Mac)</h2>
-    <ol>
-      <li>ثبّت إضافة <b>Tampermonkey</b> (أو Userscripts لسفاري على ماك).</li>
-      <li>اضغط زر التثبيت ثم <b>Install</b>.</li>
-    </ol>
+    <h2>كروم / إيدج / فايرفوكس</h2>
+    <ul>
+      <li>ثبّت إضافة <b>Tampermonkey</b>.</li>
+      <li>اضغط «تثبيت الأداة» ثم <b>Install</b>.</li>
+    </ul>
     <a class="btn" data-install href="smart-attendance.user.js">⬇️ تثبيت الأداة</a>
+  </div>
+  <div class="card">
+    <h2>سفاري على ماك</h2>
+    <ul>
+      <li>ثبّت إضافة <b>Userscripts</b> ثم «تثبيت الأداة».</li>
+    </ul>
   </div>
 </section>
 
-<div class="card">
-  <h2>ملاحظات مهمة</h2>
-  <ol>
-    <li>التحديثات تصل تلقائياً عند رفع نسخة جديدة بنفس الرابط.</li>
-    <li>الطريقة الاحتياطية تعمل على الصفحة الرئيسية فقط. إن كانت مدرستي تعرض التحضير داخل إطار من نطاق مختلف فالإضافة هي الخيار الأوثق.</li>
-    <li>الأداة لا ترسل أي بيانات إلى خوادم خارجية، وكل شيء يعمل داخل متصفحك.</li>
-  </ol>
-</div>
-<footer>تصميم: عبد الرحمن الثقفي</footer>
 </div>
 
 <script>
