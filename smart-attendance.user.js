@@ -1,11 +1,15 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      52.0
+// @version      52.1
 // @description  مبني على 51.9: منع الانتقال التلقائي إلى «مدارس الأبناء» على متصفح إيدج (أندرويد) والانتظار حتى اختيار المدرسة وظهور واجهة المعلم + توافق كامل مع إضافة Userscripts المجانية على سفاري iOS. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
+// @homepageURL  https://althagafi993.github.io/smart-attendance/
+// @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
+// @downloadURL  https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
+// @run-at       document-idle
 // @allFrames    true
 // @grant        none
 // ==/UserScript==
@@ -13,8 +17,12 @@
 (function () {
   'use strict';
 
+  // حماية من التشغيل المزدوج (إضافة + أداة تحميل/Bookmarklet معاً)
+  if (window.__SA_52_LOADED__) return;
+  window.__SA_52_LOADED__ = true;
+
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 52.0] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 52.1] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
