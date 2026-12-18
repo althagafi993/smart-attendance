@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      52.1
+// @version      52.2
 // @description  مبني على 51.9: منع الانتقال التلقائي إلى «مدارس الأبناء» على متصفح إيدج (أندرويد) والانتظار حتى اختيار المدرسة وظهور واجهة المعلم + توافق كامل مع إضافة Userscripts المجانية على سفاري iOS. تصميم: عبد الرحمن الثقفي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
@@ -22,7 +22,7 @@
   window.__SA_52_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 52.1] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 52.2] Script started on:', location.href);
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -100,6 +100,13 @@
       map[d.key] = formatHijriDate(target);
     });
     return map;
+  }
+
+  function shortSlotDate(full) {
+    const p = String(full || '').split('/');
+    if (p.length !== 3) return '';
+    const d = parseInt(p[2], 10), m = parseInt(p[1], 10);
+    return (isNaN(d) || isNaN(m)) ? '' : `${d}/${m}`;
   }
 
   function getWeekRangeLabel(weekOffset) {
@@ -356,6 +363,18 @@
     return (formSubmit && !(formSubmit.closest && formSubmit.closest('#sa-v51-app'))) ? formSubmit : null;
   }
 
+  function findBackButtonInDoc(doc) {
+    if (!doc) return null;
+    const els = Array.from(doc.querySelectorAll('button, a, input[type="button"]')).filter(el => {
+      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-v51-late-banner'))) return false;
+      return true;
+    });
+    return els.find(el => {
+      const lbl = (getControlLabel(el) || '').trim();
+      return lbl.length > 0 && lbl.length <= 30 && (lbl.includes('عودة') || lbl.includes('العودة') || lbl.includes('رجوع'));
+    }) || null;
+  }
+
   function extractCleanName(row) {
     if (!row) return null;
     const cells = row.tagName === 'TR' ? Array.from(row.querySelectorAll('td')) : [row];
@@ -495,7 +514,7 @@
             saveBtn.click();
             window.top.postMessage({ type: 'SA_V51_SAVE_CLICKED', success: true }, '*');
           } else {
-            window.top.postMessage({ type: 'SA_V51_SAVE_CLICKED', success: collectStudentsFromDocument(document, true).length > 0 }, '*');
+            window.top.postMessage({ type: 'SA_V51_SAVE_CLICKED', success: false, noSave: true, hasBack: Boolean(findBackButtonInDoc(document)) }, '*');
           }
         }
       } catch (e) {}
@@ -559,6 +578,8 @@
   let currentUiMode = 'minimized';
   let proactiveAutoClickedDone = false;
   let frameSaveClickedAck = false;
+  let frameNoSaveReply = false;
+  let frameHasBack = false;
   let waitingForLateReasonModal = false;
   let lateReasonWatcherTimer = null;
   let lateModalOpenInFrame = false;
@@ -1028,7 +1049,7 @@
               <div style="background:${bg};border:2px solid ${border};border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:3px;box-shadow:0 2px 4px rgba(0,0,0,0.04);box-sizing:border-box;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap;">
                   <span style="font-size:10px;font-weight:bold;color:#0f172a;background:#ffffff;padding:1px 4px;border-radius:4px;border:1px solid #cbd5e1;">
-                    ${slot.periodNum}
+                    ${slot.periodNum}<span style="font-size:8.5px;font-weight:600;color:#64748b;margin-inline-start:4px;">${shortSlotDate(headerDate)}</span>
                   </span>
                   <span style="font-size:9.5px;font-weight:bold;color:#ffffff;background:${badgeBg};padding:1px 5px;border-radius:99px;">
                     ${statusText}
@@ -1332,6 +1353,7 @@
       populateStudentsAutomatically(mapped);
     } else if (ev.data.type === 'SA_V51_SAVE_CLICKED') {
       if (ev.data.success) frameSaveClickedAck = true;
+      if (ev.data.noSave) { frameNoSaveReply = true; if (ev.data.hasBack) frameHasBack = true; }
     } else if (ev.data.type === 'SA_V51_LATE_MODAL_STATE') {
       lateModalOpenInFrame = Boolean(ev.data.open);
     }
@@ -1738,6 +1760,8 @@
     activeStudentsList.forEach(st => setStudentState(st, st.present));
 
     frameSaveClickedAck = false;
+    frameNoSaveReply = false;
+    frameHasBack = false;
     const iframes = Array.from(document.querySelectorAll('iframe'));
     iframes.forEach(f => { try { f.contentWindow.postMessage({ type: 'SA_V51_SAVE' }, '*'); } catch (e) {} });
 
@@ -1773,10 +1797,14 @@
     } else {
       setTimeout(() => {
         if (detectAnyLateReasonModalOpen()) { startWatchingLateReasonModal(presentCount, absentCount); return; }
-        if (frameSaveClickedAck || activeStudentsList.some(s => s.fromFrame) || iframes.length > 0) {
+        const docsNow = [document, ...Array.from(document.querySelectorAll('iframe')).map(f => { try { return f.contentDocument; } catch (e) { return null; } }).filter(Boolean)];
+        const hasBackNow = frameHasBack || docsNow.some(d => findBackButtonInDoc(d));
+        if (!frameSaveClickedAck && (hasBackNow || frameNoSaveReply)) {
+          showAttendanceStatusPopup(false, 'لا يمكن تحضير الطلاب في هذه الحصة: لا يوجد زر حفظ، وغالباً أنها محضّرة مسبقاً أو مغلقة للتحضير.');
+        } else if (frameSaveClickedAck || activeStudentsList.some(s => s.fromFrame) || iframes.length > 0) {
           showAttendanceStatusPopup(true, `الحاضرون: <b>${presentCount}</b>  |  الغائبون: <b>${absentCount}</b>`);
         } else {
-          showAttendanceStatusPopup(false, 'لم يتم العثور على زر الحفظ الرسمي.');
+          showAttendanceStatusPopup(false, 'لا يمكن تحضير الطلاب: لم يتم العثور على زر الحفظ.');
         }
       }, 700);
     }
