@@ -4,103 +4,359 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>أداة تحضير الطلاب الذكية — منصة مدرستي</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
   <style>
     :root {
+      --green-deep: #064e3b;
       --green-dark: #065f46;
       --green-main: #059669;
+      --green-glow: #10b981;
       --green-soft: #ecfdf5;
       --green-bdr: #a7f3d0;
       --slate: #1e293b;
       --muted: #475569;
-      --bg: #f8fafc;
+      --icon-gray: #64748b;
+      --bg: #f1f5f9;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Tahoma, sans-serif; }
-    body { background: var(--bg); color: var(--slate); line-height: 1.6; padding: 20px 14px; }
-    .container { max-width: 720px; margin: 0 auto; }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Tajawal', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.12), transparent 40%),
+        radial-gradient(circle at 88% 90%, rgba(5, 150, 105, 0.1), transparent 40%),
+        var(--bg);
+      color: var(--slate);
+      line-height: 1.7;
+      padding: 28px 16px 40px;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+    }
 
     .hero {
-      background: linear-gradient(135deg, var(--green-main), var(--green-dark));
-      color: #fff; padding: 24px 18px; border-radius: 18px; text-align: center;
-      box-shadow: 0 10px 24px rgba(6, 95, 70, 0.2); margin-bottom: 18px;
+      background: linear-gradient(135deg, var(--green-main), var(--green-deep));
+      color: #fff;
+      padding: 30px 24px 26px;
+      border-radius: 34px;
+      text-align: center;
+      box-shadow: 0 18px 36px -10px rgba(6, 78, 59, 0.35);
+      margin-bottom: 24px;
+      position: relative;
+      overflow: hidden;
     }
-    .hero h1 { font-size: 22px; margin-bottom: 4px; }
-    .hero p { font-size: 13.5px; opacity: 0.94; }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      inset: -40% -20% auto auto;
+      width: 240px;
+      height: 240px;
+      background: radial-gradient(circle, rgba(255,255,255,0.16), transparent 68%);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .hero h1 {
+      font-family: 'Aref Ruqaa', serif;
+      font-size: clamp(28px, 5vw, 38px);
+      font-weight: 700;
+      line-height: 1.4;
+      margin-bottom: 8px;
+      letter-spacing: 0.2px;
+    }
+
+    .hero .subtitle {
+      font-size: 15px;
+      opacity: 0.94;
+      margin-bottom: 14px;
+    }
+
+    .designer-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.32);
+      color: #fff;
+      padding: 6px 20px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 700;
+      backdrop-filter: blur(6px);
+    }
 
     .step-title {
-      font-size: 15px; font-weight: bold; color: var(--green-dark);
-      margin-bottom: 10px; text-align: center;
+      font-family: 'Aref Ruqaa', serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--green-dark);
+      margin-bottom: 14px;
+      text-align: center;
     }
 
     .os-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
     }
+
     .os-btn {
-      background: #fff; border: 2px solid #e2e8f0; border-radius: 14px;
-      padding: 14px 8px; text-align: center; cursor: pointer;
-      transition: all 0.2s ease; color: var(--slate); font-weight: bold; font-size: 13.5px;
+      background: #ffffff;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 999px;
+      padding: 14px 12px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
     }
-    .os-btn .icon { font-size: 26px; display: block; margin-bottom: 4px; }
-    .os-btn:hover { border-color: var(--green-bdr); background: var(--green-soft); }
+
+    .os-btn svg {
+      width: 24px;
+      height: 24px;
+      fill: var(--icon-gray);
+      transition: fill 0.25s ease, transform 0.25s ease;
+    }
+
+    .os-btn:hover {
+      border-color: var(--green-bdr);
+      background: var(--green-soft);
+      color: var(--green-dark);
+      transform: translateY(-2px);
+    }
+
+    .os-btn:hover svg {
+      fill: var(--green-main);
+    }
+
     .os-btn.active {
-      border-color: var(--green-main); background: var(--green-soft);
-      color: var(--green-dark); box-shadow: 0 4px 12px rgba(5, 150, 105, 0.14);
+      border-color: transparent;
+      background: linear-gradient(135deg, var(--green-main), var(--green-dark));
+      color: #ffffff;
+      box-shadow: 0 10px 22px -6px rgba(5, 150, 105, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .os-btn.active svg {
+      fill: #ffffff;
+      transform: scale(1.06);
     }
 
     .panel {
-      display: none; background: #fff; border: 1.5px solid var(--green-bdr);
-      border-radius: 14px; padding: 16px; margin-bottom: 18px;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      display: none;
+      background: #ffffff;
+      border: 1.5px solid var(--green-bdr);
+      border-radius: 28px;
+      padding: 20px 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+      animation: fadeUp 0.25s ease;
     }
-    .panel.active { display: block; }
-    .panel ol { padding-right: 20px; font-size: 13.5px; color: var(--muted); }
-    .panel li { margin-bottom: 6px; }
-    .links-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-    .btn-link {
-      display: inline-block; background: var(--green-soft); color: var(--green-dark);
-      border: 1.5px solid var(--green-bdr); padding: 7px 14px; border-radius: 9px;
-      font-size: 12.5px; font-weight: bold; text-decoration: none;
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
     }
+
+    .panel.active {
+      display: block;
+    }
+
     .badge {
-      display: inline-block; background: #fef3c7; color: #92400e;
-      font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 99px;
+      display: inline-block;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      border: 1px solid var(--green-bdr);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 14px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    .panel ol {
+      padding-right: 22px;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+
+    .panel li {
       margin-bottom: 8px;
     }
 
-    .bottom-actions {
-      background: #fff; border: 1.5px solid #e2e8f0; border-radius: 16px;
-      padding: 18px; text-align: center; display: flex; flex-direction: column; gap: 10px;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.05);
+    .panel code {
+      background: var(--green-soft);
+      color: var(--green-dark);
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 13px;
+      direction: ltr;
+      display: inline-block;
     }
-    .btn-primary {
-      display: block; width: 100%; background: linear-gradient(135deg, var(--green-main), var(--green-dark));
-      color: #fff; padding: 13px; border-radius: 12px; font-weight: bold; font-size: 15px;
+
+    .links-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .btn-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      border: 1px solid var(--green-bdr);
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
       text-decoration: none;
+      transition: all 0.2s ease;
     }
+
+    .btn-link:hover {
+      background: var(--green-main);
+      color: #fff;
+      border-color: var(--green-main);
+    }
+
+    .bottom-actions {
+      background: #ffffff;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 30px;
+      padding: 22px 20px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      background: linear-gradient(135deg, var(--green-main), var(--green-deep));
+      color: #fff;
+      padding: 15px 24px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 16px;
+      text-decoration: none;
+      box-shadow: 0 12px 24px -8px rgba(5, 150, 105, 0.5);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 28px -8px rgba(5, 150, 105, 0.6);
+    }
+
+    .btn-primary svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
+    }
+
     .btn-secondary {
-      display: block; width: 100%; background: var(--green-soft); color: var(--green-dark);
-      border: 1.5px solid var(--green-main); padding: 11px; border-radius: 12px;
-      font-weight: bold; font-size: 14.5px; text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+      background: var(--green-soft);
+      color: var(--green-dark);
+      border: 1.5px solid var(--green-main);
+      padding: 13px 24px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      transition: all 0.2s ease;
     }
-    footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
+
+    .btn-secondary:hover {
+      background: #d1fae5;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary svg {
+      width: 19px;
+      height: 19px;
+      fill: currentColor;
+    }
+
+    @media (max-width: 520px) {
+      .os-grid {
+        gap: 8px;
+      }
+      .os-btn {
+        font-size: 12.5px;
+        padding: 12px 6px;
+      }
+      .hero {
+        border-radius: 26px;
+        padding: 24px 16px;
+      }
+      .panel, .bottom-actions {
+        border-radius: 22px;
+      }
+    }
   </style>
 </head>
 <body>
   <div class="container">
     <div class="hero">
       <h1>أداة تحضير الطلاب الذكية</h1>
-      <p>مخصصة لتحضير الطلاب في منصة مدرستي (الإصدار 61.0) • تصميم: عبد الرحمن الثقفي</p>
+      <p class="subtitle">مخصصة لتحضير الطلاب آلياً عبر منصة مدرستي</p>
+      <span class="designer-pill">تصميم: عبد الرحمن الثقفي</span>
     </div>
 
-    <div class="step-title">١. اختر نوع جهازك لتجهيز ملحق التشغيل:</div>
+    <div class="step-title">١. اختر نوع جهازك لتجهيز ملحق التشغيل</div>
     <div class="os-grid">
-      <button class="os-btn active" onclick="showOS('android', this)">
-        <span class="icon">📱</span>أندرويد
+      <button class="os-btn active" onclick="showOS('android', this)" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/>
+        </svg>
+        أندرويد
       </button>
-      <button class="os-btn" onclick="showOS('ios', this)">
-        <span class="icon">🍎</span>آيفون (Safari)
+
+      <button class="os-btn" onclick="showOS('ios', this)" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.07.62-2.74 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.1-.52 2.74-1.3z"/>
+        </svg>
+        آيفون
       </button>
-      <button class="os-btn" onclick="showOS('win', this)">
-        <span class="icon">💻</span>ويندوز (كمبيوتر)
+
+      <button class="os-btn" onclick="showOS('win', this)" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 5.5l7.5-1.1v7.2H3V5.5zm8.6-1.2L21 3v8.6h-9.4V4.3zM3 12.7h7.5v7.1L3 18.7v-6zm8.6 0H21V21l-9.4-1.3v-7z"/>
+        </svg>
+        ويندوز
       </button>
     </div>
 
@@ -109,7 +365,7 @@
       <ol>
         <li>متصفح <strong>Chrome</strong> على الأندرويد لا يدعم الإضافات؛ استخدم <strong>Firefox</strong>.</li>
         <li>ثبّت إضافة <strong>Tampermonkey</strong> أو <strong>Violentmonkey</strong> من متجر Firefox بضغطة واحدة.</li>
-        <li>ارجع لهذه الصفحة من Firefox واضغط زر <strong>«تثبيت / تحديث الأداة»</strong> بالأسفل.</li>
+        <li>ارجع لهذه الصفحة من Firefox واضغط زر <strong>«تثبيت / تحديث الأداة الآن»</strong> بالأسفل.</li>
       </ol>
       <div class="links-row">
         <a class="btn-link" target="_blank" href="https://addons.mozilla.org/ar/android/addon/tampermonkey/">Tampermonkey لـ Firefox</a>
@@ -123,7 +379,7 @@
       <ol>
         <li>نزّل تطبيق <strong>Userscripts</strong> من App Store.</li>
         <li>فعّله مرة واحدة من: <em>الإعدادات ← سفاري ← الملحقات</em> واسمح له بالعمل على <code>madrasati.sa</code>.</li>
-        <li>اضغط زر <strong>«تثبيت / تحديث الأداة»</strong> بالأسفل داخل Safari؛ ستظهر نافذة تثبيت مباشرة بزر واحد.</li>
+        <li>اضغط زر <strong>«تثبيت / تحديث الأداة الآن»</strong> بالأسفل داخل Safari؛ ستظهر نافذة تثبيت مباشرة بزر واحد.</li>
       </ol>
       <div class="links-row">
         <a class="btn-link" target="_blank" href="https://apps.apple.com/app/userscripts/id1463298887">تنزيل Userscripts من App Store</a>
@@ -134,7 +390,7 @@
       <ol>
         <li>ثبّت إضافة <strong>Tampermonkey</strong> من المتجر المناسب لمتصفحك.</li>
         <li>من صفحة الإضافات في المتصفح، فعّل <strong>وضع المطوّر (Developer Mode)</strong>.</li>
-        <li>اضغط زر <strong>«تثبيت / تحديث الأداة»</strong> بالأسفل ثم اختر <strong>تثبيت (Install)</strong>.</li>
+        <li>اضغط زر <strong>«تثبيت / تحديث الأداة الآن»</strong> بالأسفل ثم اختر <strong>تثبيت (Install)</strong>.</li>
       </ol>
       <div class="links-row">
         <a class="btn-link" target="_blank" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo">متجر كروم (Chrome / Brave)</a>
@@ -143,12 +399,20 @@
     </div>
 
     <div class="bottom-actions">
-      <div class="step-title" style="margin-bottom:2px;">٢. تثبيت الأداة والدخول للمنصة:</div>
-      <a class="btn-primary" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">⬇️ تثبيت / تحديث الأداة الآن (61.0)</a>
-      <a class="btn-secondary" target="_blank" href="https://schools.madrasati.sa/">🏫 الدخول إلى منصة مدرستي</a>
+      <div class="step-title" style="margin-bottom: 2px;">٢. تثبيت الأداة والدخول للمنصة</div>
+      <a class="btn-primary" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 16l-5-5h3V4h4v7h3l-5 5zm-7 2h14v2H5v-2z"/>
+        </svg>
+        تثبيت / تحديث الأداة الآن
+      </a>
+      <a class="btn-secondary" target="_blank" href="https://schools.madrasati.sa/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3L1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z"/>
+        </svg>
+        الدخول إلى منصة مدرستي
+      </a>
     </div>
-
-    <footer>أداة تحضير الطلاب الذكية — تصميم: عبد الرحمن الثقفي</footer>
   </div>
 
   <script>
