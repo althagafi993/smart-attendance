@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      53.2
-// @description  الإصدار 53.2: منع عودة الجدول التلقائية عند استخدام أدوات مدرستي (TOOLS_BROWSING) + مساعد ابتكاري لإعداد الدرس والحصص غير المحضرة.
+// @version      53.3
+// @description  الإصدار 53.3: إعادة أزرار التنقل بين الأسابيع/الأيام + الفصل الأنيق بين «إعداد الدرس» و«رصد الحضور» + وضع TOOLS_BROWSING المستقل.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -21,7 +21,7 @@
   window.__SA_52_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 53.2] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 53.3] Script started on:', location.href);
 
   // الألوان الرسمية المعتمدة (الأخضر والأبيض فقط + الأحمر للسلبي/الخطأ/الغياب)
   const C_GREEN_DARK  = '#0a6847';
@@ -247,7 +247,7 @@
   }
 
   // =========================================================================
-  // مساعد إعداد الدرس الذكي (يظهر فقط داخل صفحة «إعداد الدرس / ربط الدرس بالمحتوى»)
+  // المساعد السريع لإعداد الدرس (منفصل تماماً عن رصد حضور الطلاب)
   // =========================================================================
   function isLessonSetupPage() {
     const txt = document.body ? (document.body.innerText || '') : '';
@@ -301,7 +301,7 @@
     bar.style.cssText = `position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:2147483646;background:${C_WHITE};border:2px solid ${C_GREEN_MAIN};border-radius:14px;padding:10px 14px;box-shadow:0 10px 28px rgba(10,104,71,0.22);direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;display:flex;flex-direction:column;gap:7px;max-width:94vw;width:540px;box-sizing:border-box;`;
     bar.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <div style="font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">⚡ المساعد السريع لإعداد الدرس</div>
+        <div style="font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">📘 المساعد السريع — إعداد الدرس</div>
         <div style="font-size:11.5px;font-weight:bold;color:${remaining.length > 0 ? C_RED_DARK : C_GREEN_DARK};background:${remaining.length > 0 ? C_RED_SOFT : C_GREEN_SOFT};padding:2px 8px;border-radius:99px;border:1px solid ${remaining.length > 0 ? C_RED_BDR : C_GREEN_BDR};">
           المتبقي غير محضّر: <span id="sa-prep-rem-count">${remaining.length}</span>
         </div>
@@ -317,7 +317,7 @@
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button type="button" id="sa-p-next-step" style="flex:1;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;border-radius:8px;padding:7px 10px;font-weight:bold;font-size:12.5px;cursor:pointer;">التالي / حفظ الخطوة</button>
-        <button type="button" id="sa-p-next-slot" style="flex:1;background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};border-radius:8px;padding:7px 10px;font-weight:bold;font-size:12.5px;cursor:pointer;">الحصة التالية غير المحضرة ⏭</button>
+        <button type="button" id="sa-p-next-slot" style="flex:1;background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};border-radius:8px;padding:7px 10px;font-weight:bold;font-size:12.5px;cursor:pointer;">الدرس التالي غير المُعد ⏭</button>
       </div>
     `;
     (document.body || document.documentElement).appendChild(bar);
@@ -334,13 +334,13 @@
     document.getElementById('sa-p-next-slot').onclick = () => {
       const rem = getCachedScheduleForOffset(currentWeekOffset).filter(s => !s.prepared);
       if (rem.length === 0) {
-        showAttendanceStatusPopup(true, 'رائع! جميع حصص هذا الأسبوع محضّرة بالكامل.');
+        showAttendanceStatusPopup(true, 'رائع! جميع دروس هذا الأسبوع مُعدّة بالكامل.');
         return;
       }
       const next = rem[0];
       setStageState(CURRENT_SLOT_ID_KEY, next.id);
       setStageState(CLICKED_SLOT_DATA_KEY, JSON.stringify({ subjectName: next.subjectName, gradeName: next.gradeName, sectionCode: next.sectionCode, periodFromRow: next.periodNum, dayName: next.dayName, ts: Date.now() }));
-      setAppPhase('ATTENDING_SLOT');
+      setAppPhase('TOOLS_BROWSING');
       setManualLock('minimized');
       applyUiMode('minimized');
       openSlotInBackground(next);
@@ -542,7 +542,6 @@
   const CLICKED_SLOT_DATA_KEY = 'sa_v51_clicked_slot_data';
   const MANUAL_LOCK_KEY = 'sa_v51_manual_lock';
   const ATTENDANCE_NAVIGATED_KEY = 'sa_v51_attendance_navigated';
-  const PENDING_SAVE_RESULT_KEY = 'sa_v51_pending_save_result';
   const CURRENT_SLOT_ID_KEY = 'sa_v51_current_slot_id';
   const PENDING_AUTO_OPEN_SLOT_KEY = 'sa_v51_pending_auto_open_slot';
   const AUTO_SYNC_REDIRECTED_KEY = 'sa_v51_auto_sync_redirected';
@@ -554,19 +553,9 @@
   let viewMode = getStageState(VIEW_MODE_KEY) || 'weekly';
   let selectedDayIdx = Number(getStageState(SELECTED_DAY_IDX_KEY) || String(Math.min(4, Math.max(0, new Date().getDay()))));
   let scheduleFilter = 'all';
-  let lastSignature = '';
   let lastScheduleRenderKey = '';
-  let lastAttendanceActionTime = 0;
   let lastToggleTs = 0;
   let currentUiMode = 'minimized';
-  let proactiveAutoClickedDone = false;
-  let frameSaveClickedAck = false;
-  let frameNoSaveReply = false;
-  let frameHasBack = false;
-  let waitingForLateReasonModal = false;
-  let lateReasonWatcherTimer = null;
-  let lateModalOpenInFrame = false;
-  let pendingCountsForToast = { present: 0, absent: 0 };
   let isSyncingWeek = false;
   let schoolOpenTimer = null;
   let lastObservedSchoolKey = getStageState(LAST_SCHOOL_KEY) || '';
@@ -631,6 +620,81 @@
     const pageText = document.body ? (document.body.innerText || '') : '';
     const daysCount = ['الأحد', 'الاحد', 'الاثنين', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس'].filter(d => pageText.includes(d)).length;
     return daysCount >= 3 || pathOnly.includes('schedule') || pathOnly.includes('timetable');
+  }
+
+  function findTimetableContainer() {
+    const daysKeywords = ['الأحد', 'الاحد', 'الإثنين', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس'];
+    const tables = Array.from(document.querySelectorAll('table')).filter(t => !t.closest('#sa-v51-app'));
+    for (const tbl of tables) {
+      if (daysKeywords.filter(d => (tbl.innerText || '').includes(d)).length >= 2) {
+        return tbl.closest('section, form, .card, .panel, .timetable, main') || tbl.parentElement?.parentElement || tbl.parentElement;
+      }
+    }
+    return null;
+  }
+
+  function updateSyncStatusText(msg) {
+    const el = document.getElementById('sa-sync-status-msg');
+    if (el) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
+  }
+
+  function clickMadrasatiWeekArrow(direction) {
+    const scope = findTimetableContainer();
+    if (!scope) return false;
+    const isPrev = direction === 'prev';
+    const keywordMatches = isPrev ? ['الأسبوع السابق', 'الاسبوع السابق', 'السابق'] : ['الأسبوع التالي', 'الاسبوع التالي', 'التالي'];
+    const isSafeWeekControl = (el) => {
+      if (!el || el.closest('#sa-v51-app')) return false;
+      if (el.closest('nav, aside, header, footer, .sidebar, .carousel, .slider, .banner, .swiper')) return false;
+      if (!isElementVisible(el) || el.tagName === 'IMG') return false;
+      return true;
+    };
+    const scopedCandidates = Array.from(scope.querySelectorAll('a, button, span[onclick], div[onclick]')).filter(isSafeWeekControl);
+    let target = scopedCandidates.find(el => keywordMatches.some(k => `${getControlLabel(el)} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.includes(k)));
+    if (!target) {
+      const periodEls = Array.from(scope.querySelectorAll('div, span, h3, h4, p, td, th')).filter(el => {
+        if (el.closest('#sa-v51-app')) return false;
+        const t = (el.innerText || '').trim();
+        return t === 'الفترة' || (t.includes('144') && t.includes('-'));
+      });
+      for (const p of periodEls) {
+        const container = p.parentElement?.parentElement || p.parentElement;
+        if (!container) continue;
+        const arrows = Array.from(container.querySelectorAll('a, button, [onclick]')).filter(isSafeWeekControl);
+        if (arrows.length >= 2) { target = isPrev ? arrows[0] : arrows[arrows.length - 1]; break; }
+      }
+    }
+    if (target) {
+      isSyncingWeek = true;
+      updateSyncStatusText('⏳ جاري سحب جدول الأسبوع من منصة مدرستي...');
+      target.click();
+      setTimeout(() => { scrapeFullScheduleFromPage(true); isSyncingWeek = false; updateSyncStatusText(''); }, 1500);
+      setTimeout(() => { scrapeFullScheduleFromPage(true); }, 3000);
+      return true;
+    }
+    return false;
+  }
+
+  function shiftWeek(delta) {
+    currentWeekOffset += delta;
+    setStageState(WEEK_OFFSET_KEY, String(currentWeekOffset));
+    renderScheduleDashboard(true);
+    if (detectTimetablePageOnPage()) {
+      if (!clickMadrasatiWeekArrow(delta < 0 ? 'prev' : 'next')) {
+        updateSyncStatusText('تم تبديل عرض الأسبوع داخل الأداة. لتحديث حصصه اضغط السهم داخل الجدول الدراسي بالمنصة.');
+      }
+    } else {
+      updateSyncStatusText('انتقل إلى صفحة «الجدول الدراسي» في المنصة ليتم سحب حصص هذا الأسبوع آلياً.');
+    }
+  }
+
+  function shiftDay(delta) {
+    let nextIdx = selectedDayIdx + delta;
+    if (nextIdx > 4) { selectedDayIdx = 0; setStageState(SELECTED_DAY_IDX_KEY, '0'); shiftWeek(1); return; }
+    if (nextIdx < 0) { selectedDayIdx = 4; setStageState(SELECTED_DAY_IDX_KEY, '4'); shiftWeek(-1); return; }
+    selectedDayIdx = nextIdx;
+    setStageState(SELECTED_DAY_IDX_KEY, String(selectedDayIdx));
+    renderScheduleDashboard(true);
   }
 
   function findClickableTargetInCell(cell) {
@@ -750,20 +814,11 @@
       setStageState(CURRENT_SLOT_ID_KEY, null);
       renderScheduleDashboard(true);
     } else if (tabName === 'attendance') {
-      updateRefreshButtonAvailability();
+      // تبقى في رصد الحضور
     } else if (tabName === 'tools') {
-      // تفعيل وضع التصفح الحر لأدوات مدرستي لمنع عودة الجدول تلقائياً
       setAppPhase('TOOLS_BROWSING');
       renderToolsDashboard();
     }
-  }
-
-  function updateRefreshButtonAvailability() {
-    const btn = document.getElementById('sa-manual-refresh-students');
-    if (!btn) return;
-    const allowed = (getAppPhase() === 'ATTENDING_SLOT');
-    btn.disabled = !allowed;
-    btn.style.opacity = allowed ? '1' : '0.5';
   }
 
   function findMadrasatiLinkByKeywords(keywords, excludeKeywords) {
@@ -780,7 +835,6 @@
   }
 
   function openMadrasatiSection(keywords, sectionName) {
-    // نُثبت الحالة على TOOLS_BROWSING حتى لا يفتح الجدول عند انتقال الصفحة
     setAppPhase('TOOLS_BROWSING');
     setManualLock('minimized');
     applyUiMode('minimized');
@@ -835,6 +889,11 @@
     const stats = document.getElementById('sa-schedule-stats');
     const rangeLabelEl = document.getElementById('sa-period-range-text');
     const rangeTitleEl = document.getElementById('sa-period-title-text');
+    const prevBtn = document.getElementById('sa-nav-prev-btn');
+    const nextBtn = document.getElementById('sa-nav-next-btn');
+    const todayBtn = document.getElementById('sa-go-current-week-btn');
+    const weeklyBtn = document.getElementById('sa-view-weekly-btn');
+    const dailyBtn = document.getElementById('sa-view-daily-btn');
     if (!columnsWrap || !stats) return;
 
     const weekList = getCachedScheduleForOffset(currentWeekOffset);
@@ -851,6 +910,19 @@
       if (viewMode === 'daily') { rangeTitleEl.textContent = `اليوم (${activeDayObj.key})`; rangeLabelEl.textContent = datesMap[activeDayObj.key]; }
       else { rangeTitleEl.textContent = 'الفترة'; rangeLabelEl.textContent = getWeekRangeLabel(currentWeekOffset); }
     }
+    if (prevBtn && nextBtn) {
+      prevBtn.title = viewMode === 'daily' ? 'اليوم السابق' : 'الأسبوع السابق';
+      nextBtn.title = viewMode === 'daily' ? 'اليوم التالي' : 'الأسبوع التالي';
+    }
+    if (todayBtn) todayBtn.style.display = (currentWeekOffset !== 0) ? 'inline-flex' : 'none';
+    if (weeklyBtn && dailyBtn) {
+      weeklyBtn.style.background = viewMode === 'weekly' ? C_GREEN_MAIN : C_WHITE;
+      weeklyBtn.style.color = viewMode === 'weekly' ? C_WHITE : C_GREEN_DARK;
+      weeklyBtn.style.border = `1px solid ${C_GREEN_MAIN}`;
+      dailyBtn.style.background = viewMode === 'daily' ? C_GREEN_MAIN : C_WHITE;
+      dailyBtn.style.color = viewMode === 'daily' ? C_WHITE : C_GREEN_DARK;
+      dailyBtn.style.border = `1px solid ${C_GREEN_MAIN}`;
+    }
 
     const total = weekList.length;
     const preparedCount = weekList.filter(s => s.prepared).length;
@@ -858,8 +930,8 @@
 
     stats.innerHTML = `
       <span style="background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">الكل: ${total}</span>
-      <span style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">محضّرة: ${preparedCount}</span>
-      <span style="background:${C_RED_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">غير محضّرة: ${unpreparedCount}</span>
+      <span style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">مُعدّة / مرصودة: ${preparedCount}</span>
+      <span style="background:${C_RED_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">غير مكتملة: ${unpreparedCount}</span>
     `;
 
     const listToShow = scheduleFilter === 'unprepared' ? weekList.filter(s => !s.prepared) : weekList;
@@ -876,14 +948,17 @@
       const cardsHtml = daySlots.length === 0
         ? `<div style="text-align:center;color:${C_GREEN_DARK};font-size:11.5px;padding:12px 4px;border:1px dashed ${C_GREEN_MAIN};border-radius:9px;background:${C_WHITE};">لا توجد حصص</div>`
         : daySlots.map(slot => `
-            <div style="background:${slot.prepared ? C_GREEN_SOFT : C_RED_SOFT};border:2px solid ${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:3px;box-sizing:border-box;">
+            <div style="background:${slot.prepared ? C_GREEN_SOFT : C_RED_SOFT};border:2px solid ${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:4px;box-sizing:border-box;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap;">
                 <span style="font-size:10px;font-weight:bold;color:${C_GREEN_DARK};background:${C_WHITE};padding:1px 4px;border-radius:4px;border:1px solid ${slot.prepared ? C_GREEN_MAIN : C_RED_BDR};">${slot.periodNum}<span style="font-size:8.5px;font-weight:600;margin-inline-start:4px;">${shortSlotDate(headerDate)}</span></span>
-                <span style="font-size:9.5px;font-weight:bold;color:${C_WHITE};background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};padding:1px 5px;border-radius:99px;">${slot.prepared ? 'محضّرة' : 'غير محضّرة'}</span>
+                <span style="font-size:9.5px;font-weight:bold;color:${C_WHITE};background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};padding:1px 5px;border-radius:99px;">${slot.prepared ? 'مكتملة' : 'تحتاج إجراء'}</span>
               </div>
               <div style="font-size:12.5px;font-weight:bold;color:${slot.prepared ? C_GREEN_DARK : C_RED_DARK};line-height:1.2;">${slot.subjectName}</div>
               <div style="font-size:10.5px;color:#1e293b;font-weight:600;">${slot.gradeName} • فصل ${slot.sectionCode}</div>
-              <button class="sa-slot-go-btn" data-slot-id="${slot.id}" type="button" style="margin-top:2px;width:100%;background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};color:${C_WHITE};border:none;padding:6px 4px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;">${slot.prepared ? 'عرض / تعديل' : 'تحضير الحصة'}</button>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:2px;">
+                <button class="sa-slot-lesson-btn" data-slot-id="${slot.id}" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">📘 إعداد الدرس</button>
+                <button class="sa-slot-att-btn" data-slot-id="${slot.id}" type="button" style="background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};color:${C_WHITE};border:none;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">✅ رصد الحضور</button>
+              </div>
             </div>`).join('');
       return `
         <div class="sa-day-column" style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:11px;padding:6px;display:flex;flex-direction:column;gap:5px;">
@@ -895,7 +970,8 @@
         </div>`;
     }).join('');
 
-    columnsWrap.querySelectorAll('.sa-slot-go-btn').forEach(btn => {
+    // زر «إعداد الدرس» — يفتح صفحة الحصة مباشرة في وضع TOOLS_BROWSING مع المساعد السريع
+    columnsWrap.querySelectorAll('.sa-slot-lesson-btn').forEach(btn => {
       btn.onclick = (e) => {
         e.stopPropagation();
         const sid = btn.getAttribute('data-slot-id');
@@ -903,8 +979,26 @@
         if (!slot) return;
         setStageState(CURRENT_SLOT_ID_KEY, slot.id);
         setStageState(CLICKED_SLOT_DATA_KEY, JSON.stringify({ subjectName: slot.subjectName, gradeName: slot.gradeName, sectionCode: slot.sectionCode, periodFromRow: slot.periodNum, dayName: slot.dayName, ts: Date.now() }));
-        setAppPhase('ATTENDING_SLOT'); setManualLock('full'); setStageState(ATTENDANCE_NAVIGATED_KEY, null);
-        activeStudentsList = []; lastSignature = ''; proactiveAutoClickedDone = false;
+        setAppPhase('TOOLS_BROWSING');
+        setManualLock('minimized');
+        applyUiMode('minimized');
+        openSlotInBackground(slot);
+      };
+    });
+
+    // زر «رصد الحضور» — يفتح تبويب رصد الحضور لجلب الطلاب
+    columnsWrap.querySelectorAll('.sa-slot-att-btn').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const sid = btn.getAttribute('data-slot-id');
+        const slot = weekList.find(s => s.id === sid);
+        if (!slot) return;
+        setStageState(CURRENT_SLOT_ID_KEY, slot.id);
+        setStageState(CLICKED_SLOT_DATA_KEY, JSON.stringify({ subjectName: slot.subjectName, gradeName: slot.gradeName, sectionCode: slot.sectionCode, periodFromRow: slot.periodNum, dayName: slot.dayName, ts: Date.now() }));
+        setAppPhase('ATTENDING_SLOT');
+        setManualLock('full');
+        setStageState(ATTENDANCE_NAVIGATED_KEY, null);
+        activeStudentsList = [];
         switchTab('attendance');
         openSlotInBackground(slot);
       };
@@ -988,7 +1082,7 @@
       app.innerHTML = `
         <div id="sa-v51-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:${C_WHITE};cursor:pointer;">
           <div style="line-height:1.2;">
-            <div style="font-weight:bold;font-size:13.5px;white-space:nowrap;">أداة التحضير الذكي 53.2</div>
+            <div style="font-weight:bold;font-size:13.5px;white-space:nowrap;">أداة التحضير الذكي 53.3</div>
             <div style="font-size:10.5px;opacity:0.95;white-space:nowrap;">تصميم: عبد الرحمن الثقفي</div>
           </div>
           <button id="sa-expand-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-size:13.5px;font-weight:bold;cursor:pointer;">+ فتح</button>
@@ -997,7 +1091,7 @@
         <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
           <div id="sa-v51-header" style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:8px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
             <div>
-              <div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 53.2</div>
+              <div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 53.3</div>
               <div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div>
             </div>
             <button id="sa-min-toggle-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
@@ -1005,16 +1099,32 @@
 
           <div id="sa-v51-tabs-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 12px 4px;background:${C_GREEN_SOFT};flex-shrink:0;">
             <button id="sa-tab-schedule-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">جدول حصصي</button>
-            <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">تحضير الحصة</button>
+            <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">رصد الحضور</button>
             <button id="sa-tab-tools-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">أدوات مدرستي</button>
           </div>
 
           <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:7px;padding:5px 12px 10px;overflow-y:auto;flex:1;background:${C_WHITE};">
+            <!-- شريط التنقل بين الأسابيع والأيام -->
+            <div id="sa-period-card" style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:11px;padding:7px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;">
+              <div style="display:inline-flex;align-items:center;justify-content:center;gap:12px;">
+                <button id="sa-nav-prev-btn" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:8px;font-size:20px;font-weight:bold;cursor:pointer;">›</button>
+                <div style="text-align:center;min-width:165px;">
+                  <div id="sa-period-title-text" style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">الفترة</div>
+                  <div id="sa-period-range-text" style="font-size:13.5px;font-weight:bold;color:${C_GREEN_MAIN};direction:ltr;margin-top:1px;">—</div>
+                </div>
+                <button id="sa-nav-next-btn" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:8px;font-size:20px;font-weight:bold;cursor:pointer;">‹</button>
+              </div>
+              <button id="sa-go-current-week-btn" type="button" style="display:none;background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:2px 10px;border-radius:99px;font-size:11px;font-weight:bold;cursor:pointer;">↩ العودة للأسبوع الحالي</button>
+            </div>
+            <div id="sa-sync-status-msg" style="display:none;text-align:center;font-size:11.5px;font-weight:bold;color:${C_GREEN_DARK};background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};padding:5px 10px;border-radius:8px;"></div>
+
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
               <div id="sa-schedule-stats" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
               <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                <button id="sa-view-weekly-btn" type="button" style="padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">أسبوعي</button>
+                <button id="sa-view-daily-btn" type="button" style="padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">يومي</button>
                 <button id="sa-filter-all" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">الكل</button>
-                <button id="sa-filter-unprep" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">غير المحضّرة</button>
+                <button id="sa-filter-unprep" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">تحتاج إجراء</button>
               </div>
             </div>
             <button id="sa-sync-schedule-btn" type="button" style="width:100%;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:8px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;">🔄 سحب / تحديث الجدول من منصة مدرستي</button>
@@ -1022,8 +1132,11 @@
           </div>
 
           <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:8px;padding:8px 12px 12px;overflow-y:auto;flex:1;background:${C_WHITE};">
+            <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:8px 10px;text-align:center;font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">
+              ✅ كشف رصد حضور الطلاب (منفصل عن إعداد الدرس)
+            </div>
             <div id="sa-students-list-box" style="flex:1;min-height:130px;overflow-y:auto;background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:8px;">
-              <div style="text-align:center;color:${C_GREEN_DARK};padding:20px 12px;font-size:13.5px;">اختر حصة من جدول حصصك لجلب جميع الطلاب وتحضيرهم تلقائياً.</div>
+              <div style="text-align:center;color:${C_GREEN_DARK};padding:20px 12px;font-size:13.5px;">اضغط زر <b>«✅ رصد الحضور»</b> على أي حصة من جدولك لجلب قائمة الطلاب هنا.</div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
               <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">✅ الحاضرون: <span id="sa-present-num">0</span></div>
@@ -1085,6 +1198,13 @@
       document.getElementById('sa-tab-att-btn').onclick = () => switchTab('attendance');
       document.getElementById('sa-tab-tools-btn').onclick = () => switchTab('tools');
 
+      // ربط أزرار التنقل بين الأسابيع والأيام
+      document.getElementById('sa-nav-prev-btn').onclick = () => { if (viewMode === 'daily') shiftDay(-1); else shiftWeek(-1); };
+      document.getElementById('sa-nav-next-btn').onclick = () => { if (viewMode === 'daily') shiftDay(1); else shiftWeek(1); };
+      document.getElementById('sa-go-current-week-btn').onclick = () => { currentWeekOffset = 0; setStageState(WEEK_OFFSET_KEY, '0'); updateSyncStatusText(''); renderScheduleDashboard(true); };
+      document.getElementById('sa-view-weekly-btn').onclick = () => { viewMode = 'weekly'; setStageState(VIEW_MODE_KEY, 'weekly'); renderScheduleDashboard(true); };
+      document.getElementById('sa-view-daily-btn').onclick = () => { viewMode = 'daily'; setStageState(VIEW_MODE_KEY, 'daily'); renderScheduleDashboard(true); };
+
       document.getElementById('sa-filter-all').onclick = () => { scheduleFilter = 'all'; renderScheduleDashboard(true); };
       document.getElementById('sa-filter-unprep').onclick = () => { scheduleFilter = 'unprepared'; renderScheduleDashboard(true); };
       document.getElementById('sa-sync-schedule-btn').onclick = () => {
@@ -1137,7 +1257,7 @@
       });
 
       evaluateCurrentStageAndMode(false);
-    } catch (err) { console.error('[SmartAttendance 53.2] buildAppUI error:', err); }
+    } catch (err) { console.error('[SmartAttendance 53.3] buildAppUI error:', err); }
   }
 
   function evaluateCurrentStageAndMode(forceScan) {
@@ -1165,7 +1285,6 @@
 
       let phase = getAppPhase();
 
-      // ✅ إذا كان المستخدم داخل أي أداة من أدوات مدرستي: لا تفتح الجدول إطلاقاً!
       if (phase === 'TOOLS_BROWSING') {
         const manualLock = getManualLock();
         if (manualLock === 'minimized' && currentUiMode !== 'minimized') applyUiMode('minimized');
