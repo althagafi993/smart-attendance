@@ -1,29 +1,27 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      56.2
-// @description  الإصدار 56.2: إصلاح جذري لظهور الأداة على الديسكتوب وإيدج أندرويد — مخصص بالكامل لتحضير الطلاب فقط مع شارة خضراء مميزة للحصص المحضرة.
+// @version      56.3
+// @description  الإصدار 56.3: ضمان الظهور التام على الكمبيوتر وإيدج أندرويد وKiwi — مخصص بالكامل لتحضير الطلاب فقط مع شارة خضراء مميزة للحصص المحضرة.
 // @author       عبد الرحمن الثقفي
-// @match        https://*.madrasati.sa/*
-// @match        https://madrasati.sa/*
-// @match        https://schools.madrasati.sa/*
-// @run-at       document-end
+// @match        *://*.madrasati.sa/*
+// @match        *://madrasati.sa/*
+// @match        *://schools.madrasati.sa/*
+// @run-at       document-idle
 // @grant        none
 // ==/UserScript==
 
 (function () {
   'use strict';
 
+  // تجاهل الإطارات الفرعية الصغيرة
   if (window.top !== window.self) return;
 
-  // تنظيف أي نسخة قديمة عالقة في الصفحة
+  // إزالة أي واجهة قديمة من نسخ سابقة
   ['sa-v51-app', 'sa-v56-app'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.remove();
+    const oldEl = document.getElementById(id);
+    if (oldEl && oldEl.getAttribute('data-ver') !== '56.3') oldEl.remove();
   });
-
-  if (window.__SA_56_2_ACTIVE__) return;
-  window.__SA_56_2_ACTIVE__ = true;
 
   const C_GREEN_DARK  = '#065f46';
   const C_GREEN_MAIN  = '#059669';
@@ -74,7 +72,7 @@
     if (!t) {
       t = document.createElement('div');
       t.id = 'sa-att-toast';
-      t.style.cssText = `position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:10px 20px;border-radius:99px;font-family:Segoe UI,Tahoma,sans-serif;font-size:13px;font-weight:bold;color:${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.3);direction:rtl;transition:opacity 0.25s ease;pointer-events:none;`;
+      t.style.cssText = `position:fixed!important;bottom:22px;left:50%;transform:translateX(-50%);z-index:2147483647!important;padding:10px 20px;border-radius:99px;font-family:Segoe UI,Tahoma,sans-serif;font-size:13px;font-weight:bold;color:${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.3);direction:rtl;transition:opacity 0.25s ease;pointer-events:none;`;
       parent.appendChild(t);
     }
     t.style.background = type === 'warn' ? C_AMBER_MAIN : (type === 'error' ? '#dc2626' : C_GREEN_DARK);
@@ -224,12 +222,12 @@
     }) || null;
   }
 
-  const LIVE_SLOTS_KEY      = 'sa_v562_live_slots';
-  const WEEK_OFFSET_KEY     = 'sa_v562_week_offset';
-  const MANUAL_LOCK_KEY     = 'sa_v562_manual_lock';
-  const CURRENT_SLOT_ID_KEY = 'sa_v562_current_slot_id';
-  const AUTO_NAV_KEY        = 'sa_v562_did_auto_nav_sched';
-  const ATTENDANCE_BUSY_KEY = 'sa_v562_att_busy';
+  const LIVE_SLOTS_KEY      = 'sa_v563_live_slots';
+  const WEEK_OFFSET_KEY     = 'sa_v563_week_offset';
+  const MANUAL_LOCK_KEY     = 'sa_v563_manual_lock';
+  const CURRENT_SLOT_ID_KEY = 'sa_v563_current_slot_id';
+  const AUTO_NAV_KEY        = 'sa_v563_did_auto_nav_sched';
+  const ATTENDANCE_BUSY_KEY = 'sa_v563_att_busy';
 
   const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
   let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
@@ -535,18 +533,19 @@
 
     const app = document.createElement('div');
     app.id = 'sa-v56-app';
+    app.setAttribute('data-ver', '56.3');
     app.style.cssText = startFull
       ? `position:fixed!important;top:1dvh;left:1vw;right:1vw;bottom:1dvh;width:98vw;height:98dvh;z-index:2147483647!important;border-radius:16px;background:${C_WHITE};border:2px solid ${C_GREEN_MAIN};box-shadow:0 12px 32px rgba(0,0,0,0.34);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex!important;flex-direction:column;overflow:hidden;`
       : `position:fixed!important;bottom:14px;left:14px;z-index:2147483647!important;border-radius:14px;background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex!important;flex-direction:column;overflow:hidden;`;
 
     app.innerHTML = `
       <div id="sa-v56-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة تحضير الطلاب 56.2</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة تحضير الطلاب 56.3</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v56-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:11px 18px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:16px;">أداة تحضير الطلاب — 56.2</div><div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:16px;">أداة تحضير الطلاب — 56.3</div><div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
