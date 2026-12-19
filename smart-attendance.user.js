@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      63.2
+// @version      63.3
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
@@ -194,7 +194,7 @@
       return t.length < 30 && (t.includes('الجدولالمدرسي') || t.includes('الجدولالدراسي'));
     }) || null;
   const isTimetable = () => countDays(pageText()) >= 3 || /\/teacher\/schedule/i.test(location.href);
-  const isAttendance = () => { const t = pageText(); return (t.includes('حاضر') && t.includes('غائب')) || t.includes('رصد الغياب'); };
+  const isAttendance = () => { const t = pageText(); return (t.includes('حاضر') && t.includes('غائب')) || t.includes('رصد الغياب') || statusButtons().length > 0; };
   const dashboardReady = () => Boolean(findScheduleLink()) || isTimetable();
 
   /* ───────────── قراءة الجدول ───────────── */
@@ -289,7 +289,7 @@
   }
 
   /* ───────────── الطلاب على صفحة المنصة ───────────── */
-  function getStudentRows() {
+  function getStudentRowsByTables() {
     const out = [], seen = new Set();
     document.querySelectorAll('table').forEach(tbl => {
       if (countDays(tbl.innerText || '') >= 2) return; // جدول الحصص وليس الطلاب
@@ -302,6 +302,35 @@
       });
     });
     return out;
+  }
+  const NAME_RE = /^[\u0600-\u06FF\s]{6,}$/;
+  const STATUS_WORDS = /حاضر|غائب|متأخر|حضور|غياب|ملاحظ|النجوم|تحفيز|الطالب$/;
+  function statusButtons() {
+    return [...document.querySelectorAll('button, label, a, [role="button"], [role="radio"]')]
+      .filter(el => isVisible(el) && compact(label(el)) === 'حاضر');
+  }
+  function getStudentRowsByAnchors() {
+    const btns = statusButtons();
+    if (!btns.length) return [];
+    const out = [], seen = new Set();
+    btns.forEach(b => {
+      let node = b, best = null;
+      for (let i = 0; i < 8 && node.parentElement; i++) {
+        node = node.parentElement;
+        if (btns.filter(x => node.contains(x)).length !== 1) break;
+        best = node;
+      }
+      if (!best || seen.has(best)) return;
+      const parts = [...best.querySelectorAll('*')].filter(e => !e.children.length).map(e => norm(e.textContent))
+        .concat(String(best.innerText || '').split(/\n+/).map(norm));
+      const name = parts.find(t => NAME_RE.test(t) && t.split(' ').length >= 2 && !STATUS_WORDS.test(t));
+      if (name) { seen.add(best); out.push({ name, tr: best }); }
+    });
+    return out;
+  }
+  function getStudentRows() {
+    const a = getStudentRowsByTables();
+    return a.length ? a : getStudentRowsByAnchors();
   }
   const isSelected = el => el.checked || el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true' ||
     /\b(active|selected|checked)\b/.test(el.className || '');
@@ -327,7 +356,7 @@
   }
   // حالة الطالب الفعلية في مدرستي: present | absent | none | unknown
   function platformStatus(tr) {
-    const sel = tr.querySelector('select');
+    const sel = [...tr.querySelectorAll('select')].find(x => [...x.options].some(o => /حاضر|غائب/.test(compact(o.text))));
     if (sel) {
       const o = sel.options[sel.selectedIndex], t = compact(o ? o.text : '');
       return /غائب|غياب/.test(t) ? 'absent' : /حاضر|حضور/.test(t) ? 'present' : 'none';
@@ -350,7 +379,7 @@
       if (cur === want) return true;
       if (cur === 'unknown') return false;
       if (cur === 'none' && present) return true; // الافتراضي في مدرستي «حاضر»
-      const sel = tr.querySelector('select');
+      const sel = [...tr.querySelectorAll('select')].find(x => [...x.options].some(o => /حاضر|غائب/.test(compact(o.text))));
       if (sel) {
         const o = [...sel.options].find(o => (present ? ['حاضر', 'حضور'] : ['غائب', 'غياب']).some(k => compact(o.text).includes(k)));
         if (!o) return false;
@@ -400,7 +429,7 @@
   const BACK_KEYS = ['عودة', 'العودة', 'رجوع'];
   const SEND_KEYS = ['إرسال للموافقة', 'ارسال للموافقة', 'إرسال للاعتماد', 'ارسال للاعتماد'];
   const SAVE_KEYS = ['حفظ الغياب', 'حفظ التحضير', 'اعتماد التحضير', 'رصد الغياب', 'حفظ'];
-  const PROBE_MSG = '🔍 جاري الفحص اللحظي لحالة التحضير في مدرستي (حفظ / إرسال للموافقة / عودة)...';
+  const PROBE_MSG = '2/3 — 🔍 جاري الفحص اللحظي لحالة التحضير في مدرستي (حفظ / إرسال للموافقة / عودة)...';
   let probe = { s: null, n: 0 }, probeLate = false, workerRunning = false;
 
   // تثبيت الحالة الحقيقية للحصة (تتفوق على تقدير الجدول)
@@ -462,7 +491,7 @@
     if (probeLate) {
       probeLate = false;
       setPhase('loading_students');
-      showOverlay('loading', 'تم إرسال السبب — جاري استيراد الطلاب...');
+      showOverlay('loading', '3/3 — تم إرسال السبب — جاري استيراد الطلاب...');
     } else finish();
   }
 
@@ -503,7 +532,7 @@
       if (st === 'open') {
         setVerified(currentSlot, false);
         setPhase('loading_students');
-        showOverlay('loading', 'الحصة غير محضرة فعلياً ✓ — جاري استيراد الطلاب...');
+        showOverlay('loading', '3/3 — الحصة غير محضرة فعلياً ✓ — جاري استيراد الطلاب...');
         toast('تم التحقق: الحصة غير محضرة ويمكن تحضيرها');
         return;
       }
@@ -529,15 +558,25 @@
     }
 
     // loading_students
-    if (age > 40000) { setPhase(null); closeOverlay(); toast('انتهت المهلة قبل تحميل الطلاب، حاول مرة أخرى', 'error'); return; }
-    if (!isAttendance()) return;
     const rows = getStudentRows();
-    if (!rows.length && age < 12000) return;
+    if (!rows.length) {
+      const hint = pageDiag();
+      if (hint !== lastLoadHint) { lastLoadHint = hint; showOverlay('loading', '3/3 — جاري انتظار جدول الطلاب في مدرستي... (' + hint + ')'); }
+      if (age > 6000 && !retriedOpen) { retriedOpen = true; const bt = findBtn(['الحضور والتحفيز']); if (bt) strongClick(bt); }
+      if (age > 18000) { setPhase(null); showOverlay('importfail', 'لم أستطع قراءة قائمة الطلاب من الصفحة.'); }
+      return;
+    }
     await sleep(500);
     students = getStudentRows().map((r, i) => ({ index: i + 1, name: r.name, present: platformStatus(r.tr) !== 'absent' }));
+    lastLoadHint = ''; retriedOpen = false;
     setPhase('ready', 1800e3);
     showOverlay('ready');
-    toast(students.length ? `تم استيراد ${students.length} طالب ✓` : 'لم أستطع قراءة قائمة الطلاب من الصفحة', students.length ? 'success' : 'warn');
+    toast(`تم استيراد ${students.length} طالب ✓`, 'success');
+  }
+
+  let lastLoadHint = '', retriedOpen = false;
+  function pageDiag() {
+    return `جداول: ${document.querySelectorAll('table').length}، أزرار «حاضر»: ${statusButtons().length}، صفحة التحضير: ${isAttendance() ? 'نعم' : 'لا'}`;
   }
 
   function finish() {
@@ -818,6 +857,10 @@
     } else if (m === 'latewait') {
       db.innerHTML = '<div class="msg"><span class="spin">⏳</span><br>انتظر قليلاً حتى يتم استيراد أو وضع السبب المناسب للتأخير...</div>';
       df.innerHTML = close;
+    } else if (m === 'importfail') {
+      const btns = collectButtons().map(el => norm(label(el))).slice(0, 14).join(' • ');
+      db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><p style="font-size:12px;color:#475569;margin:0 0 6px">${esc(pageDiag())}</p><p style="font-size:11.5px;color:#475569;margin:0">الأزرار الظاهرة: ${esc(btns || '—')}</p>`;
+      df.innerHTML = '<button class="btn" data-a="retry">↻ إعادة استيراد الطلاب</button>' + close;
     } else if (m === 'diag') {
       db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><div>${diagBtns.map((el, i) => `<button class="btn sm gray" style="margin:3px" data-a="pick" data-i="${i}">${esc(norm(label(el)))}</button>`).join('') || '<div class="msg">لا توجد أزرار ظاهرة.</div>'}</div>`;
       df.innerHTML = '<button class="btn" data-a="submit">↻ إعادة المحاولة</button>' + close;
@@ -924,13 +967,14 @@
       const cell = findLiveCell(s);
       if (!cell) { toast('افتح نفس الأسبوع في منصة مدرستي أولاً (زر «تحديث الجدول»)', 'warn'); return; }
       setPhase('opening_slot');
-      showOverlay('loading', 'جاري فتح الحصة...');
+      showOverlay('loading', '1/3 — جاري فتح الحصة...');
       (cell.querySelector('a, button, [onclick]') || cell).click();
     }
     else if (a === 'toggle') toggleStudent(+t.dataset.i);
     else if (a === 'all') setAllPresent();
     else if (a === 'submit') submit('');
     else if (a === 'pick') submitPicked(+t.dataset.i);
+    else if (a === 'retry') { lastLoadHint = ''; retriedOpen = false; setPhase('loading_students'); showOverlay('loading', '3/3 — جاري إعادة استيراد الطلاب...'); }
     else if (a === 'late') {
       const v = ($('late') || {}).value;
       if (!v || !v.trim()) { toast('الرجاء إدخال سبب التأخير أولاً', 'warn'); return; }
@@ -947,9 +991,9 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.2</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.3</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.2</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.3</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
             <div class="nav"><button data-a="prev" title="الأسبوع السابق">→</button><span id="range">—</span><button data-a="next" title="الأسبوع التالي">←</button></div>
@@ -965,7 +1009,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.2');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.3');
   }
 
   /* ───────────── التشغيل ───────────── */
