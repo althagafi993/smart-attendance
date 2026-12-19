@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      53.0
-// @description  الإصدار 53.0: دمج مركز أدوات مدرستي الملون (الوصول السريع للأقسام، الإنجاز، البحث السريع، السبورة الذكية، شهادات الشكر، مولّد QR، طباعة التحضير) + الحفاظ على كافة ميزات 52.2.
+// @version      53.1
+// @description  الإصدار 53.1: هوية بصرية رسمية (الأخضر والأبيض بالتناوب + الأحمر للسلبي والأخطاء فقط) + دمج جميع أقسام وقوائم منصة مدرستي الرسمية.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -21,7 +21,18 @@
   window.__SA_52_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 53.0] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 53.1] Script started on:', location.href);
+
+  // الألوان الرسمية المعتمدة (الأخضر والأبيض فقط + الأحمر للسلبي/الخطأ/الغياب)
+  const C_GREEN_DARK  = '#0a6847';
+  const C_GREEN_MAIN  = '#0d7a52';
+  const C_GREEN_SOFT  = '#ecfdf5';
+  const C_GREEN_BDR   = '#86efac';
+  const C_WHITE       = '#ffffff';
+  const C_RED_MAIN    = '#dc2626';
+  const C_RED_DARK    = '#991b1b';
+  const C_RED_SOFT    = '#fef2f2';
+  const C_RED_BDR     = '#fca5a5';
 
   const NAME_BLACKLIST = [
     'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
@@ -204,18 +215,32 @@
         #sa-week-columns-wrap:not(.sa-daily-mode) { grid-template-columns: 1fr !important; }
       }
       .sa-day-column { min-width: 0 !important; width: 100% !important; box-sizing: border-box !important; word-break: break-word !important; }
+
       .sa-tools-grid {
-        display: grid; grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
-        gap: 8px; width: 100%; box-sizing: border-box;
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+        gap: 7px; width: 100%; box-sizing: border-box;
       }
       .sa-tool-tile {
-        border: none; border-radius: 12px; padding: 12px 8px; color: #fff; font-weight: bold;
-        font-size: 12.5px; cursor: pointer; display: flex; flex-direction: column; align-items: center;
-        justify-content: center; gap: 6px; text-align: center; box-shadow: 0 3px 8px rgba(0,0,0,0.12);
-        transition: transform 0.12s ease; touch-action: manipulation; line-height: 1.3;
+        border-radius: 11px; padding: 10px 6px; font-weight: bold;
+        font-size: 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 5px; text-align: center;
+        transition: transform 0.12s ease, box-shadow 0.12s ease; touch-action: manipulation; line-height: 1.3;
+        box-shadow: 0 2px 6px rgba(10,104,71,0.08);
       }
       .sa-tool-tile:active { transform: scale(0.96); }
-      .sa-tool-tile span.sa-ico { font-size: 20px; }
+      .sa-tool-tile.sa-tile-green {
+        background: ${C_GREEN_MAIN}; color: ${C_WHITE}; border: 1.5px solid ${C_GREEN_DARK};
+      }
+      .sa-tool-tile.sa-tile-white {
+        background: ${C_WHITE}; color: ${C_GREEN_DARK}; border: 1.5px solid ${C_GREEN_MAIN};
+      }
+      .sa-tool-tile span.sa-ico { font-size: 18px; }
+      .sa-tools-section-title {
+        font-size: 12px; font-weight: bold; color: ${C_GREEN_DARK};
+        background: ${C_GREEN_SOFT}; border-right: 4px solid ${C_GREEN_MAIN};
+        padding: 5px 10px; border-radius: 6px; margin-top: 4px;
+      }
+
       @media (orientation: landscape) and (max-height: 550px) {
         #sa-v51-header { padding: 4px 12px !important; }
         #sa-v51-header-title { font-size: 13px !important; }
@@ -387,7 +412,7 @@
 
   function applyDomRowState(row, isPresent) {
     if (!row) return;
-    row.style.backgroundColor = isPresent ? '#ecfdf5' : '#fef2f2';
+    row.style.backgroundColor = isPresent ? C_GREEN_SOFT : C_RED_SOFT;
     const targetWord = isPresent ? 'حاضر' : 'غائب';
     const textBtn = Array.from(row.querySelectorAll('button, a, label, span')).find(b => getControlLabel(b) === targetWord);
     if (textBtn) {
@@ -762,8 +787,9 @@
     Object.keys(map).forEach(k => {
       const active = (k === tabName);
       map[k].pane.style.display = active ? 'flex' : 'none';
-      map[k].btn.style.background = active ? '#0d9488' : '#e2e8f0';
-      map[k].btn.style.color = active ? '#ffffff' : '#334155';
+      map[k].btn.style.background = active ? C_GREEN_MAIN : C_WHITE;
+      map[k].btn.style.color = active ? C_WHITE : C_GREEN_DARK;
+      map[k].btn.style.border = `1.5px solid ${C_GREEN_MAIN}`;
     });
     if (tabName === 'schedule') {
       setAppPhase('SCHEDULE_VIEW');
@@ -786,7 +812,7 @@
   }
 
   // =========================================================================
-  // 3. مركز أدوات مدرستي المدمج (الإصدار 53.0 - بدون أي ملفات خارجية)
+  // 3. مركز أدوات مدرستي الرسمي (أخضر وأبيض بالتناوب)
   // =========================================================================
   function findMadrasatiLinkByKeywords(keywords, excludeKeywords) {
     const links = Array.from(document.querySelectorAll('a[href]')).filter(a => !a.closest('#sa-v51-app'));
@@ -808,8 +834,26 @@
       applyUiMode('minimized');
       window.location.href = url;
     } else {
-      alert(`لم يتم العثور على رابط «${sectionName}» في الصفحة الحالية.\nتأكد من أنك داخل الصفحة الرئيسية للمعلم في منصة مدرستي ثم أعد المحاولة.`);
+      showErrorPopup(`لم يتم العثور على رابط «${sectionName}» في الصفحة الحالية.\nتأكد من أنك داخل واجهة المعلم أو افتح القائمة العلوية أولاً.`);
     }
+  }
+
+  function showErrorPopup(msg) {
+    const existing = document.getElementById('sa-err-modal'); if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'sa-err-modal';
+    overlay.className = 'sa-overlay-modal';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:Tahoma,sans-serif;';
+    overlay.innerHTML = `
+      <div style="background:${C_WHITE};border:3px solid ${C_RED_MAIN};border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center;">
+        <div style="font-size:34px;margin-bottom:6px;">⚠️</div>
+        <div style="font-size:16px;font-weight:bold;color:${C_RED_DARK};margin-bottom:8px;">تنبيه / تعذر التنفيذ</div>
+        <div style="font-size:13px;color:${C_RED_DARK};line-height:1.6;margin-bottom:14px;white-space:pre-line;">${msg}</div>
+        <button id="sa-err-close" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:9px 22px;border-radius:9px;font-weight:bold;cursor:pointer;width:100%;">حسناً</button>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+    document.getElementById('sa-err-close').onclick = () => overlay.remove();
   }
 
   function openWhiteboardModal() {
@@ -817,23 +861,23 @@
     const overlay = document.createElement('div');
     overlay.id = 'sa-whiteboard-modal';
     overlay.className = 'sa-overlay-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.75);display:flex;flex-direction:column;padding:10px;direction:rtl;font-family:Tahoma,sans-serif;';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(10,104,71,0.75);display:flex;flex-direction:column;padding:10px;direction:rtl;font-family:Tahoma,sans-serif;';
     overlay.innerHTML = `
-      <div style="background:#fff;border-radius:14px;display:flex;flex-direction:column;flex:1;overflow:hidden;border:2px solid #0d9488;">
-        <div style="background:#0f766e;color:#fff;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <div style="font-weight:bold;font-size:14px;">🎨 السبورة الذكية الفورية</div>
+      <div style="background:${C_WHITE};border-radius:14px;display:flex;flex-direction:column;flex:1;overflow:hidden;border:2px solid ${C_GREEN_MAIN};">
+        <div style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="font-weight:bold;font-size:14px;">السبورة الذكية</div>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <input type="color" id="sa-wb-color" value="#0f172a" style="width:32px;height:28px;border:none;border-radius:6px;cursor:pointer;">
-            <select id="sa-wb-size" style="padding:3px 6px;border-radius:6px;border:none;font-weight:bold;">
+            <input type="color" id="sa-wb-color" value="${C_GREEN_DARK}" style="width:32px;height:28px;border:1px solid ${C_WHITE};border-radius:6px;cursor:pointer;">
+            <select id="sa-wb-size" style="padding:3px 6px;border-radius:6px;border:none;font-weight:bold;color:${C_GREEN_DARK};">
               <option value="3">رفيع</option><option value="6" selected>متوسط</option><option value="12">عريض</option>
             </select>
-            <button id="sa-wb-eraser" type="button" style="background:#f1f5f9;color:#0f172a;border:none;padding:5px 9px;border-radius:6px;font-weight:bold;cursor:pointer;">ممحاة</button>
-            <button id="sa-wb-clear" type="button" style="background:#fee2e2;color:#991b1b;border:none;padding:5px 9px;border-radius:6px;font-weight:bold;cursor:pointer;">مسح الكل</button>
-            <button id="sa-wb-save" type="button" style="background:#dcfce7;color:#166534;border:none;padding:5px 9px;border-radius:6px;font-weight:bold;cursor:pointer;">حفظ صورة</button>
-            <button id="sa-wb-close" type="button" style="background:#dc2626;color:#fff;border:none;padding:5px 11px;border-radius:6px;font-weight:bold;cursor:pointer;">إغلاق ✕</button>
+            <button id="sa-wb-eraser" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:5px 9px;border-radius:6px;font-weight:bold;cursor:pointer;">ممحاة</button>
+            <button id="sa-wb-clear" type="button" style="background:${C_RED_SOFT};color:${C_RED_DARK};border:1px solid ${C_RED_BDR};padding:5px 9px;border-radius:6px;font-weight:bold;cursor:pointer;">مسح الكل</button>
+            <button id="sa-wb-save" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:5px 9px;border-radius:6px;font-weight:bold;cursor:pointer;">حفظ صورة</button>
+            <button id="sa-wb-close" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:5px 11px;border-radius:6px;font-weight:bold;cursor:pointer;">إغلاق ✕</button>
           </div>
         </div>
-        <canvas id="sa-wb-canvas" style="flex:1;width:100%;height:100%;background:#ffffff;touch-action:none;cursor:crosshair;"></canvas>
+        <canvas id="sa-wb-canvas" style="flex:1;width:100%;height:100%;background:${C_WHITE};touch-action:none;cursor:crosshair;"></canvas>
       </div>
     `;
     document.body.appendChild(overlay);
@@ -841,7 +885,7 @@
     const ctx = canvas.getContext('2d');
     const resize = () => {
       canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, canvas.width, canvas.height);
     };
     setTimeout(resize, 50);
 
@@ -856,15 +900,15 @@
       if (!drawing) return;
       const p = getPos(e);
       ctx.lineWidth = erasing ? 24 : Number(document.getElementById('sa-wb-size').value);
-      ctx.lineCap = 'round'; ctx.strokeStyle = erasing ? '#ffffff' : document.getElementById('sa-wb-color').value;
+      ctx.lineCap = 'round'; ctx.strokeStyle = erasing ? C_WHITE : document.getElementById('sa-wb-color').value;
       ctx.lineTo(p.x, p.y); ctx.stroke(); e.preventDefault();
     };
     const stop = () => { drawing = false; };
     canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', stop);
     canvas.addEventListener('touchstart', start, { passive: false }); canvas.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', stop);
 
-    document.getElementById('sa-wb-eraser').onclick = (e) => { erasing = !erasing; e.target.style.background = erasing ? '#fde047' : '#f1f5f9'; };
-    document.getElementById('sa-wb-clear').onclick = () => { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height); };
+    document.getElementById('sa-wb-eraser').onclick = (e) => { erasing = !erasing; e.target.style.background = erasing ? C_GREEN_SOFT : C_WHITE; };
+    document.getElementById('sa-wb-clear').onclick = () => { ctx.fillStyle = C_WHITE; ctx.fillRect(0, 0, canvas.width, canvas.height); };
     document.getElementById('sa-wb-save').onclick = () => {
       const a = document.createElement('a'); a.download = `whiteboard-${Date.now()}.png`; a.href = canvas.toDataURL('image/png'); a.click();
     };
@@ -879,19 +923,19 @@
     const overlay = document.createElement('div');
     overlay.id = 'sa-cert-modal';
     overlay.className = 'sa-overlay-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:Tahoma,sans-serif;';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(10,104,71,0.65);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:Tahoma,sans-serif;';
     overlay.innerHTML = `
-      <div style="background:#fff;border-radius:16px;padding:18px;max-width:400px;width:100%;border:2px solid #0284c7;box-shadow:0 20px 50px rgba(0,0,0,0.3);">
-        <h3 style="margin:0 0 12px;color:#0369a1;text-align:center;">🏅 مولّد شهادات الشكر الفورية</h3>
-        <label style="font-size:12px;font-weight:bold;color:#334155;">اسم الطالب:</label>
-        <input id="sa-cert-name" type="text" value="${defaultStudent}" placeholder="مثال: محمد بن أحمد..." style="width:100%;padding:8px;margin:4px 0 10px;border:1.5px solid #cbd5e1;border-radius:8px;">
-        <label style="font-size:12px;font-weight:bold;color:#334155;">المادة / المناسبة:</label>
-        <input id="sa-cert-reason" type="text" value="${subjVal ? 'التميز والمشاركة الفاعلة في مادة ' + subjVal : 'التميز والانضباط والمشاركة الفاعلة'}" style="width:100%;padding:8px;margin:4px 0 10px;border:1.5px solid #cbd5e1;border-radius:8px;">
-        <label style="font-size:12px;font-weight:bold;color:#334155;">اسم المعلم:</label>
-        <input id="sa-cert-teacher" type="text" value="عبد الرحمن الثقفي" style="width:100%;padding:8px;margin:4px 0 14px;border:1.5px solid #cbd5e1;border-radius:8px;">
+      <div style="background:${C_WHITE};border-radius:16px;padding:18px;max-width:400px;width:100%;border:2px solid ${C_GREEN_MAIN};box-shadow:0 20px 50px rgba(0,0,0,0.3);">
+        <h3 style="margin:0 0 12px;color:${C_GREEN_DARK};text-align:center;">مولّد شهادات الشكر الفورية</h3>
+        <label style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">اسم الطالب:</label>
+        <input id="sa-cert-name" type="text" value="${defaultStudent}" placeholder="مثال: محمد بن أحمد..." style="width:100%;padding:8px;margin:4px 0 10px;border:1.5px solid ${C_GREEN_MAIN};border-radius:8px;box-sizing:border-box;">
+        <label style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">المادة / المناسبة:</label>
+        <input id="sa-cert-reason" type="text" value="${subjVal ? 'التميز والمشاركة الفاعلة في مادة ' + subjVal : 'التميز والانضباط والمشاركة الفاعلة'}" style="width:100%;padding:8px;margin:4px 0 10px;border:1.5px solid ${C_GREEN_MAIN};border-radius:8px;box-sizing:border-box;">
+        <label style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">اسم المعلم:</label>
+        <input id="sa-cert-teacher" type="text" value="عبد الرحمن الثقفي" style="width:100%;padding:8px;margin:4px 0 14px;border:1.5px solid ${C_GREEN_MAIN};border-radius:8px;box-sizing:border-box;">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-          <button id="sa-cert-print" type="button" style="background:#0284c7;color:#fff;border:none;padding:10px;border-radius:9px;font-weight:bold;cursor:pointer;">🖨️ طباعة الشهادة</button>
-          <button id="sa-cert-close" type="button" style="background:#e2e8f0;color:#334155;border:none;padding:10px;border-radius:9px;font-weight:bold;cursor:pointer;">إغلاق</button>
+          <button id="sa-cert-print" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:10px;border-radius:9px;font-weight:bold;cursor:pointer;">طباعة الشهادة</button>
+          <button id="sa-cert-close" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};padding:10px;border-radius:9px;font-weight:bold;cursor:pointer;">إغلاق</button>
         </div>
       </div>
     `;
@@ -906,15 +950,15 @@
       w.document.write(`
         <html lang="ar" dir="rtl"><head><title>شهادة شكر وتقدير</title>
         <style>
-          body{font-family:Tahoma,sans-serif;background:#f8fafc;margin:0;padding:30px;display:flex;justify-content:center;align-items:center;min-height:100vh;}
-          .cert{width:100%;max-width:800px;background:#fff;border:12px double #0f766e;padding:40px;text-align:center;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.08);}
-          h1{color:#0f766e;font-size:38px;margin-bottom:10px;}
-          h2{color:#b45309;font-size:28px;margin:20px 0;}
-          p{font-size:20px;line-height:2;color:#1e293b;}
-          .foot{margin-top:45px;display:flex;justify-content:space-between;font-size:18px;font-weight:bold;color:#334155;}
+          body{font-family:Tahoma,sans-serif;background:${C_GREEN_SOFT};margin:0;padding:30px;display:flex;justify-content:center;align-items:center;min-height:100vh;}
+          .cert{width:100%;max-width:800px;background:${C_WHITE};border:12px double ${C_GREEN_MAIN};padding:40px;text-align:center;border-radius:16px;}
+          h1{color:${C_GREEN_DARK};font-size:38px;margin-bottom:10px;}
+          h2{color:${C_GREEN_MAIN};font-size:28px;margin:20px 0;}
+          p{font-size:20px;line-height:2;color:#111827;}
+          .foot{margin-top:45px;display:flex;justify-content:space-between;font-size:18px;font-weight:bold;color:${C_GREEN_DARK};}
         </style></head><body>
         <div class="cert">
-          <div style="font-size:18px;color:#475569;font-weight:bold;">المملكة العربية السعودية — وزارة التعليم</div>
+          <div style="font-size:18px;color:${C_GREEN_MAIN};font-weight:bold;">المملكة العربية السعودية — وزارة التعليم</div>
           <h1>شهادة شكر وتقدير</h1>
           <p>يسر معلم المادة أن يتقدم بخالص الشكر والتقدير للطالب:</p>
           <h2>${name}</h2>
@@ -932,20 +976,20 @@
     const overlay = document.createElement('div');
     overlay.id = 'sa-qr-modal';
     overlay.className = 'sa-overlay-modal';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.65);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:Tahoma,sans-serif;';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(10,104,71,0.65);display:flex;align-items:center;justify-content:center;padding:14px;direction:rtl;font-family:Tahoma,sans-serif;';
     overlay.innerHTML = `
-      <div style="background:#fff;border-radius:16px;padding:18px;max-width:360px;width:100%;border:2px solid #0f172a;text-align:center;">
-        <h3 style="margin:0 0 10px;color:#0f172a;">📱 مولّد رمز QR فوري</h3>
-        <input id="sa-qr-input" type="text" value="${location.href}" placeholder="ضع رابطاً أو نصاً..." style="width:100%;padding:8px;border:1.5px solid #cbd5e1;border-radius:8px;direction:ltr;margin-bottom:10px;">
-        <button id="sa-qr-gen" type="button" style="width:100%;background:#0f172a;color:#fff;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;margin-bottom:12px;">توليد الرمز</button>
+      <div style="background:${C_WHITE};border-radius:16px;padding:18px;max-width:360px;width:100%;border:2px solid ${C_GREEN_MAIN};text-align:center;">
+        <h3 style="margin:0 0 10px;color:${C_GREEN_DARK};">مولّد رمز QR فوري</h3>
+        <input id="sa-qr-input" type="text" value="${location.href}" placeholder="ضع رابطاً أو نصاً..." style="width:100%;padding:8px;border:1.5px solid ${C_GREEN_MAIN};border-radius:8px;direction:ltr;margin-bottom:10px;box-sizing:border-box;">
+        <button id="sa-qr-gen" type="button" style="width:100%;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;margin-bottom:12px;">توليد الرمز</button>
         <div id="sa-qr-preview" style="min-height:180px;display:flex;align-items:center;justify-content:center;"></div>
-        <button id="sa-qr-close" type="button" style="width:100%;background:#e2e8f0;color:#334155;border:none;padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:10px;">إغلاق</button>
+        <button id="sa-qr-close" type="button" style="width:100%;background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};padding:9px;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:10px;">إغلاق</button>
       </div>
     `;
     document.body.appendChild(overlay);
     const draw = () => {
       const val = encodeURIComponent(document.getElementById('sa-qr-input').value.trim() || location.href);
-      document.getElementById('sa-qr-preview').innerHTML = `<img alt="QR" style="width:190px;height:190px;border:1px solid #cbd5e1;border-radius:10px;padding:4px;" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${val}">`;
+      document.getElementById('sa-qr-preview').innerHTML = `<img alt="QR" style="width:190px;height:190px;border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:4px;" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${val}">`;
     };
     draw();
     document.getElementById('sa-qr-gen').onclick = draw;
@@ -960,12 +1004,12 @@
       const done = weekList.filter(s => s.prepared).length;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
       progWrap.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;font-weight:bold;color:#0f172a;">
-          <span>📈 الإنجاز الأسبوعي (${getWeekRangeLabel(currentWeekOffset)})</span>
-          <span style="color:#0f766e;">${pct}% (${done}/${total})</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">
+          <span>الإنجاز الأسبوعي (${getWeekRangeLabel(currentWeekOffset)})</span>
+          <span>${pct}% (${done}/${total})</span>
         </div>
-        <div style="width:100%;height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;">
-          <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#10b981,#0d9488);border-radius:99px;"></div>
+        <div style="width:100%;height:10px;background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};border-radius:99px;overflow:hidden;">
+          <div style="width:${pct}%;height:100%;background:${C_GREEN_MAIN};border-radius:99px;"></div>
         </div>
       `;
     }
@@ -978,15 +1022,11 @@
         const q = searchInput.value.trim().toLowerCase();
         if (!q || !searchRes) { if (searchRes) searchRes.innerHTML = ''; return; }
         const matches = [];
-        // بحث في روابط المنصة
         Array.from(document.querySelectorAll('a[href]')).forEach(a => {
           if (a.closest('#sa-v51-app')) return;
           const t = getControlLabel(a);
-          if (t && t.toLowerCase().includes(q) && !matches.some(m => m.t === t)) {
-            matches.push({ t, href: a.href });
-          }
+          if (t && t.toLowerCase().includes(q) && !matches.some(m => m.t === t)) matches.push({ t, href: a.href });
         });
-        // بحث في حصص الجدول
         getCachedScheduleForOffset(currentWeekOffset).forEach(s => {
           if (s.subjectName.toLowerCase().includes(q) || s.gradeName.toLowerCase().includes(q)) {
             matches.push({ t: `حصة: ${s.subjectName} (${s.dayName} - ${s.periodNum})`, href: s.href || '' });
@@ -994,9 +1034,9 @@
         });
         searchRes.innerHTML = matches.slice(0, 6).map(m =>
           m.href
-            ? `<a href="${m.href}" style="display:block;padding:6px 9px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;color:#0f766e;text-decoration:none;font-weight:bold;margin-top:4px;">🔗 ${m.t}</a>`
-            : `<div style="padding:6px 9px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;font-size:12px;color:#334155;margin-top:4px;">📅 ${m.t}</div>`
-        ).join('') || `<div style="font-size:12px;color:#64748b;margin-top:4px;">لا توجد نتائج مطابقة.</div>`;
+            ? `<a href="${m.href}" style="display:block;padding:6px 9px;background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};border-radius:7px;font-size:12px;color:${C_GREEN_DARK};text-decoration:none;font-weight:bold;margin-top:4px;">🔗 ${m.t}</a>`
+            : `<div style="padding:6px 9px;background:${C_WHITE};border:1px solid ${C_GREEN_MAIN};border-radius:7px;font-size:12px;color:${C_GREEN_DARK};margin-top:4px;">📅 ${m.t}</div>`
+        ).join('') || `<div style="font-size:12px;color:${C_RED_DARK};margin-top:4px;">لا توجد نتائج مطابقة.</div>`;
       });
     }
   }
@@ -1035,10 +1075,12 @@
     }
     if (todayBtn) todayBtn.style.display = (currentWeekOffset !== 0) ? 'inline-flex' : 'none';
     if (weeklyBtn && dailyBtn) {
-      weeklyBtn.style.background = viewMode === 'weekly' ? '#0f766e' : '#e2e8f0';
-      weeklyBtn.style.color = viewMode === 'weekly' ? '#fff' : '#334155';
-      dailyBtn.style.background = viewMode === 'daily' ? '#0f766e' : '#e2e8f0';
-      dailyBtn.style.color = viewMode === 'daily' ? '#fff' : '#334155';
+      weeklyBtn.style.background = viewMode === 'weekly' ? C_GREEN_MAIN : C_WHITE;
+      weeklyBtn.style.color = viewMode === 'weekly' ? C_WHITE : C_GREEN_DARK;
+      weeklyBtn.style.border = `1px solid ${C_GREEN_MAIN}`;
+      dailyBtn.style.background = viewMode === 'daily' ? C_GREEN_MAIN : C_WHITE;
+      dailyBtn.style.color = viewMode === 'daily' ? C_WHITE : C_GREEN_DARK;
+      dailyBtn.style.border = `1px solid ${C_GREEN_MAIN}`;
     }
 
     const total = weekList.length;
@@ -1046,16 +1088,16 @@
     const unpreparedCount = total - preparedCount;
 
     stats.innerHTML = `
-      <span style="background:#f1f5f9;color:#1e293b;padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">الكل: ${total}</span>
-      <span style="background:#dcfce7;color:#166534;padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">محضّرة: ${preparedCount}</span>
-      <span style="background:#fee2e2;color:#991b1b;padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">غير محضّرة: ${unpreparedCount}</span>
+      <span style="background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">الكل: ${total}</span>
+      <span style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">محضّرة: ${preparedCount}</span>
+      <span style="background:${C_RED_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:7px;font-weight:bold;font-size:11.5px;">غير محضّرة: ${unpreparedCount}</span>
     `;
 
     const listToShow = scheduleFilter === 'unprepared' ? weekList.filter(s => !s.prepared) : weekList;
     const daysToRender = viewMode === 'daily' ? [activeDayObj] : WEEK_DAYS;
 
     if (total === 0) {
-      columnsWrap.innerHTML = `<div style="grid-column:1 / -1;width:100%;text-align:center;color:#64748b;padding:24px 14px;background:#ffffff;border:1.5px dashed #cbd5e1;border-radius:14px;line-height:1.8;font-size:13.5px;box-sizing:border-box;">جاري جلب جدول هذه المدرسة تلقائياً (${getWeekRangeLabel(currentWeekOffset)})...<br>إذا لم يظهر خلال لحظات اضغط زر <b>«سحب / تحديث الجدول»</b> بالأعلى.</div>`;
+      columnsWrap.innerHTML = `<div style="grid-column:1 / -1;width:100%;text-align:center;color:${C_GREEN_DARK};padding:24px 14px;background:${C_WHITE};border:1.5px dashed ${C_GREEN_MAIN};border-radius:14px;line-height:1.8;font-size:13.5px;box-sizing:border-box;">جاري جلب جدول هذه المدرسة تلقائياً (${getWeekRangeLabel(currentWeekOffset)})...<br>إذا لم يظهر خلال لحظات اضغط زر <b>«سحب / تحديث الجدول»</b> بالأعلى.</div>`;
       return;
     }
 
@@ -1063,21 +1105,21 @@
       const daySlots = listToShow.filter(s => normalizeDayName(s.dayName) === dayObj.key).sort((a, b) => (a.periodOrder || extractPeriodOrder(a.periodNum)) - (b.periodOrder || extractPeriodOrder(b.periodNum)));
       const headerDate = datesMap[dayObj.key] || '';
       const cardsHtml = daySlots.length === 0
-        ? `<div style="text-align:center;color:#94a3b8;font-size:11.5px;padding:12px 4px;border:1px dashed #cbd5e1;border-radius:9px;background:#f8fafc;">لا توجد حصص</div>`
+        ? `<div style="text-align:center;color:${C_GREEN_DARK};font-size:11.5px;padding:12px 4px;border:1px dashed ${C_GREEN_MAIN};border-radius:9px;background:${C_WHITE};">لا توجد حصص</div>`
         : daySlots.map(slot => `
-            <div style="background:${slot.prepared ? '#f0fdf4' : '#fef2f2'};border:2px solid ${slot.prepared ? '#22c55e' : '#ef4444'};border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:3px;box-shadow:0 2px 4px rgba(0,0,0,0.04);box-sizing:border-box;">
+            <div style="background:${slot.prepared ? C_GREEN_SOFT : C_RED_SOFT};border:2px solid ${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:3px;box-sizing:border-box;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap;">
-                <span style="font-size:10px;font-weight:bold;color:#0f172a;background:#ffffff;padding:1px 4px;border-radius:4px;border:1px solid #cbd5e1;">${slot.periodNum}<span style="font-size:8.5px;font-weight:600;color:#64748b;margin-inline-start:4px;">${shortSlotDate(headerDate)}</span></span>
-                <span style="font-size:9.5px;font-weight:bold;color:#ffffff;background:${slot.prepared ? '#16a34a' : '#dc2626'};padding:1px 5px;border-radius:99px;">${slot.prepared ? 'محضّرة' : 'غير محضّرة'}</span>
+                <span style="font-size:10px;font-weight:bold;color:${C_GREEN_DARK};background:${C_WHITE};padding:1px 4px;border-radius:4px;border:1px solid ${slot.prepared ? C_GREEN_MAIN : C_RED_BDR};">${slot.periodNum}<span style="font-size:8.5px;font-weight:600;margin-inline-start:4px;">${shortSlotDate(headerDate)}</span></span>
+                <span style="font-size:9.5px;font-weight:bold;color:${C_WHITE};background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};padding:1px 5px;border-radius:99px;">${slot.prepared ? 'محضّرة' : 'غير محضّرة'}</span>
               </div>
-              <div style="font-size:12.5px;font-weight:bold;color:${slot.prepared ? '#166534' : '#991b1b'};line-height:1.2;">${slot.subjectName}</div>
-              ${slot.topicName ? `<div style="font-size:10.5px;color:#475569;line-height:1.2;">${slot.topicName}</div>` : ''}
-              <div style="font-size:10.5px;color:#334155;font-weight:600;">${slot.gradeName} • فصل ${slot.sectionCode}</div>
-              <button class="sa-slot-go-btn" data-slot-id="${slot.id}" type="button" style="margin-top:2px;width:100%;background:${slot.prepared ? '#15803d' : '#dc2626'};color:#ffffff;border:none;padding:6px 4px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;touch-action:manipulation;">${slot.prepared ? 'عرض / تعديل' : '⚡ تحضير الحصة'}</button>
+              <div style="font-size:12.5px;font-weight:bold;color:${slot.prepared ? C_GREEN_DARK : C_RED_DARK};line-height:1.2;">${slot.subjectName}</div>
+              ${slot.topicName ? `<div style="font-size:10.5px;color:#334155;line-height:1.2;">${slot.topicName}</div>` : ''}
+              <div style="font-size:10.5px;color:#1e293b;font-weight:600;">${slot.gradeName} • فصل ${slot.sectionCode}</div>
+              <button class="sa-slot-go-btn" data-slot-id="${slot.id}" type="button" style="margin-top:2px;width:100%;background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};color:${C_WHITE};border:none;padding:6px 4px;border-radius:6px;font-size:11px;font-weight:bold;cursor:pointer;touch-action:manipulation;">${slot.prepared ? 'عرض / تعديل' : 'تحضير الحصة'}</button>
             </div>`).join('');
       return `
-        <div class="sa-day-column" style="background:#f1f5f9;border:1.5px solid #cbd5e1;border-radius:11px;padding:6px;display:flex;flex-direction:column;gap:5px;">
-          <div style="background:linear-gradient(135deg,#0f766e,#0d9488);color:#ffffff;border-radius:7px;padding:5px 4px;text-align:center;">
+        <div class="sa-day-column" style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:11px;padding:6px;display:flex;flex-direction:column;gap:5px;">
+          <div style="background:${C_GREEN_MAIN};color:${C_WHITE};border-radius:7px;padding:5px 4px;text-align:center;">
             <div style="font-weight:bold;font-size:12.5px;">${dayObj.key}</div>
             <div style="font-size:10px;opacity:0.95;">${headerDate}</div>
           </div>
@@ -1097,7 +1139,7 @@
         activeStudentsList = []; lastSignature = ''; proactiveAutoClickedDone = false;
         switchTab('attendance');
         const statusEl = document.getElementById('sa-auto-status');
-        if (statusEl) { statusEl.textContent = `⏳ جاري فتح حصة (${slot.subjectName}) والضغط التلقائي على «الحضور والتحفيز»...`; statusEl.style.color = '#0f766e'; }
+        if (statusEl) { statusEl.textContent = `⏳ جاري فتح حصة (${slot.subjectName}) والضغط التلقائي على «الحضور والتحفيز»...`; statusEl.style.color = C_GREEN_DARK; }
         openSlotInBackground(slot);
       };
     });
@@ -1113,7 +1155,7 @@
     if (document.getElementById('sa-v51-late-banner')) return;
     const banner = document.createElement('div');
     banner.id = 'sa-v51-late-banner';
-    banner.style.cssText = 'position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:#fef3c7;color:#92400e;border:2px solid #f59e0b;border-radius:12px;padding:10px 18px;font-family:Segoe UI,Tahoma,sans-serif;font-size:14.5px;font-weight:bold;box-shadow:0 8px 24px rgba(0,0,0,0.22);direction:rtl;text-align:center;max-width:92vw;';
+    banner.style.cssText = `position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:2147483647;background:${C_RED_SOFT};color:${C_RED_DARK};border:2px solid ${C_RED_MAIN};border-radius:12px;padding:10px 18px;font-family:Segoe UI,Tahoma,sans-serif;font-size:14px;font-weight:bold;box-shadow:0 8px 24px rgba(0,0,0,0.22);direction:rtl;text-align:center;max-width:92vw;`;
     banner.innerHTML = '⚠️ ظهرت نافذة <b>سبب التحضير المتأخر</b> — أدخل السبب واضغط <b>حفظ/تأكيد</b> لتثبيت التحضير والعودة للجدول.';
     (document.body || document.documentElement).appendChild(banner);
   }
@@ -1146,11 +1188,11 @@
       overlay.id = 'sa-v51-result-toast';
       overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.52);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;';
       overlay.innerHTML = `
-        <div style="background:#ffffff;border:3px solid ${isSuccess ? '#10b981' : '#ef4444'};border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="background:${C_WHITE};border:3px solid ${isSuccess ? C_GREEN_MAIN : C_RED_MAIN};border-radius:18px;padding:22px;max-width:340px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
           <div style="font-size:40px;margin-bottom:8px;">${isSuccess ? '✅' : '❌'}</div>
-          <div style="font-size:21px;font-weight:bold;color:${isSuccess ? '#065f46' : '#991b1b'};margin-bottom:8px;">${isSuccess ? 'تم التحضير بنجاح' : 'فشل التحضير'}</div>
-          <div style="font-size:14px;color:#475569;line-height:1.6;margin-bottom:16px;">${subDetail || ''}</div>
-          <button id="sa-v51-close-toast-btn" type="button" style="background:${isSuccess ? '#0d9488' : '#dc2626'};color:#ffffff;border:none;padding:10px 24px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer;width:100%;">العودة لنفس الجدول الآن</button>
+          <div style="font-size:21px;font-weight:bold;color:${isSuccess ? C_GREEN_DARK : C_RED_DARK};margin-bottom:8px;">${isSuccess ? 'تم التحضير بنجاح' : 'فشل التحضير'}</div>
+          <div style="font-size:14px;color:#334155;line-height:1.6;margin-bottom:16px;">${subDetail || ''}</div>
+          <button id="sa-v51-close-toast-btn" type="button" style="background:${isSuccess ? C_GREEN_MAIN : C_RED_MAIN};color:${C_WHITE};border:none;padding:10px 24px;border-radius:10px;font-size:15px;font-weight:bold;cursor:pointer;width:100%;">العودة لنفس الجدول الآن</button>
         </div>`;
       (document.body || document.documentElement).appendChild(overlay);
       let closed = false;
@@ -1268,14 +1310,14 @@
       fullWrap.style.display = 'none'; miniCard.style.display = 'flex';
       app.style.inset = 'auto auto 12px 12px'; app.style.top = 'auto'; app.style.left = '12px'; app.style.right = 'auto'; app.style.bottom = '12px';
       app.style.width = 'auto'; app.style.maxWidth = 'calc(100vw - 24px)'; app.style.height = 'auto';
-      app.style.borderRadius = '14px'; app.style.background = 'linear-gradient(135deg,#0d9488,#0f766e)';
-      app.style.border = '2px solid #ffffff'; app.style.boxShadow = '0 8px 24px rgba(0,0,0,0.32)';
+      app.style.borderRadius = '14px'; app.style.background = C_GREEN_MAIN;
+      app.style.border = `2px solid ${C_WHITE}`; app.style.boxShadow = '0 8px 24px rgba(0,0,0,0.32)';
     } else {
       miniCard.style.display = 'none'; fullWrap.style.display = 'flex';
       app.style.top = '1dvh'; app.style.left = '1vw'; app.style.right = '1vw'; app.style.bottom = '1dvh';
       app.style.width = '98vw'; app.style.maxWidth = '98vw'; app.style.height = '98dvh'; app.style.maxHeight = '98dvh';
-      app.style.borderRadius = '14px'; app.style.background = '#f8fafc';
-      app.style.border = '2px solid #0d9488'; app.style.boxShadow = '0 16px 48px rgba(0,0,0,0.38)';
+      app.style.borderRadius = '14px'; app.style.background = C_WHITE;
+      app.style.border = `2px solid ${C_GREEN_MAIN}`; app.style.boxShadow = '0 16px 48px rgba(0,0,0,0.38)';
     }
   }
 
@@ -1300,117 +1342,147 @@
 
       const app = document.createElement('div');
       app.id = 'sa-v51-app';
-      app.style.cssText = 'position:fixed;bottom:12px;left:12px;z-index:2147483647;width:auto;height:auto;border-radius:14px;background:linear-gradient(135deg,#0d9488,#0f766e);border:2px solid #ffffff;box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;';
+      app.style.cssText = `position:fixed;bottom:12px;left:12px;z-index:2147483647;width:auto;height:auto;border-radius:14px;background:${C_GREEN_MAIN};border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;`;
 
       app.innerHTML = `
-        <div id="sa-v51-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:#ffffff;cursor:pointer;touch-action:manipulation;">
+        <div id="sa-v51-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:${C_WHITE};cursor:pointer;touch-action:manipulation;">
           <div style="display:flex;align-items:center;gap:8px;">
             <div style="background:rgba(255,255,255,0.2);padding:5px;border-radius:9px;display:flex;">
-              <svg width="22" height="22" viewBox="0 0 100 100" fill="#ffffff"><circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/></svg>
+              <svg width="22" height="22" viewBox="0 0 100 100" fill="${C_WHITE}"><circle cx="50" cy="34" r="14"/><path d="M26 76c0-13 11-22 24-22s24 9 24 22z"/></svg>
             </div>
             <div style="line-height:1.2;">
-              <div style="font-weight:bold;font-size:13.5px;white-space:nowrap;">أداة التحضير الذكي 53</div>
+              <div style="font-weight:bold;font-size:13.5px;white-space:nowrap;">أداة التحضير الذكي 53.1</div>
               <div style="font-size:10.5px;opacity:0.95;white-space:nowrap;">تصميم: عبد الرحمن الثقفي</div>
             </div>
           </div>
-          <button id="sa-expand-btn" type="button" style="background:#ffffff;color:#0f766e;border:none;padding:6px 12px;border-radius:8px;font-size:13.5px;font-weight:bold;cursor:pointer;touch-action:manipulation;">+ فتح</button>
+          <button id="sa-expand-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-size:13.5px;font-weight:bold;cursor:pointer;touch-action:manipulation;">+ فتح</button>
         </div>
 
-        <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;box-sizing:border-box;">
-          <div id="sa-v51-header" style="background:linear-gradient(135deg,#0d9488,#0f766e);color:#fff;padding:8px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+        <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;box-sizing:border-box;background:${C_WHITE};">
+          <div id="sa-v51-header" style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:8px 14px;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
             <div>
-              <div id="sa-v51-header-title" style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — الإصدار 53.0</div>
+              <div id="sa-v51-header-title" style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 53.1</div>
               <div id="sa-v51-header-sub" style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div>
             </div>
-            <button id="sa-min-toggle-btn" type="button" style="background:#ffffff;color:#0f766e;border:none;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;touch-action:manipulation;">—</button>
+            <button id="sa-min-toggle-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;touch-action:manipulation;">—</button>
           </div>
 
-          <div id="sa-v51-tabs-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 12px 4px;background:#f8fafc;flex-shrink:0;">
-            <button id="sa-tab-schedule-btn" type="button" style="padding:8px 4px;border:none;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;touch-action:manipulation;">📅 جدول حصصي</button>
-            <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border:none;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;touch-action:manipulation;">✅ تحضير الحصة</button>
-            <button id="sa-tab-tools-btn" type="button" style="padding:8px 4px;border:none;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;touch-action:manipulation;">🧰 أدوات مدرستي</button>
+          <div id="sa-v51-tabs-row" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 12px 4px;background:${C_GREEN_SOFT};flex-shrink:0;">
+            <button id="sa-tab-schedule-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;touch-action:manipulation;">جدول حصصي</button>
+            <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;touch-action:manipulation;">تحضير الحصة</button>
+            <button id="sa-tab-tools-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;touch-action:manipulation;">أدوات مدرستي</button>
           </div>
 
-          <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:7px;padding:5px 12px 10px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;">
-            <div id="sa-period-card" style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:11px;padding:7px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;">
+          <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:7px;padding:5px 12px 10px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;background:${C_WHITE};">
+            <div id="sa-period-card" style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:11px;padding:7px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;">
               <div style="display:inline-flex;align-items:center;justify-content:center;gap:12px;">
-                <button id="sa-nav-prev-btn" type="button" style="background:#f1f5f9;border:1.5px solid #94a3b8;color:#0f172a;width:32px;height:32px;border-radius:8px;font-size:18px;font-weight:bold;cursor:pointer;">›</button>
+                <button id="sa-nav-prev-btn" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:32px;height:32px;border-radius:8px;font-size:18px;font-weight:bold;cursor:pointer;">›</button>
                 <div style="text-align:center;min-width:160px;">
-                  <div id="sa-period-title-text" style="font-size:12px;font-weight:bold;color:#0f172a;">الفترة</div>
-                  <div id="sa-period-range-text" style="font-size:13.5px;font-weight:bold;color:#0f766e;direction:ltr;margin-top:1px;">—</div>
+                  <div id="sa-period-title-text" style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">الفترة</div>
+                  <div id="sa-period-range-text" style="font-size:13.5px;font-weight:bold;color:${C_GREEN_MAIN};direction:ltr;margin-top:1px;">—</div>
                 </div>
-                <button id="sa-nav-next-btn" type="button" style="background:#f1f5f9;border:1.5px solid #94a3b8;color:#0f172a;width:32px;height:32px;border-radius:8px;font-size:18px;font-weight:bold;cursor:pointer;">‹</button>
+                <button id="sa-nav-next-btn" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:32px;height:32px;border-radius:8px;font-size:18px;font-weight:bold;cursor:pointer;">‹</button>
               </div>
-              <button id="sa-go-current-week-btn" type="button" style="display:none;background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;padding:2px 10px;border-radius:99px;font-size:11px;font-weight:bold;cursor:pointer;">↩ العودة للأسبوع الحالي</button>
+              <button id="sa-go-current-week-btn" type="button" style="display:none;background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:2px 10px;border-radius:99px;font-size:11px;font-weight:bold;cursor:pointer;">↩ العودة للأسبوع الحالي</button>
             </div>
-            <div id="sa-sync-status-msg" style="display:none;text-align:center;font-size:11.5px;font-weight:bold;color:#0f766e;background:#f0fdfa;border:1px solid #99f6e4;padding:5px 10px;border-radius:8px;"></div>
+            <div id="sa-sync-status-msg" style="display:none;text-align:center;font-size:11.5px;font-weight:bold;color:${C_GREEN_DARK};background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};padding:5px 10px;border-radius:8px;"></div>
             <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
               <div id="sa-schedule-stats" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
               <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                <button id="sa-view-weekly-btn" type="button" style="padding:4px 8px;border:none;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">أسبوعي</button>
-                <button id="sa-view-daily-btn" type="button" style="padding:4px 8px;border:none;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">يومي</button>
-                <button id="sa-filter-all" type="button" style="background:#0f766e;color:#fff;border:none;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">الكل</button>
-                <button id="sa-filter-unprep" type="button" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">غير المحضّرة</button>
+                <button id="sa-view-weekly-btn" type="button" style="padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">أسبوعي</button>
+                <button id="sa-view-daily-btn" type="button" style="padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">يومي</button>
+                <button id="sa-filter-all" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">الكل</button>
+                <button id="sa-filter-unprep" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:4px 8px;border-radius:7px;font-size:11px;font-weight:bold;cursor:pointer;">غير المحضّرة</button>
               </div>
             </div>
-            <button id="sa-sync-schedule-btn" type="button" style="width:100%;background:linear-gradient(135deg,#0f766e,#115e59);color:#fff;border:none;padding:8px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;">🔄 سحب / تحديث الجدول من منصة مدرستي</button>
+            <button id="sa-sync-schedule-btn" type="button" style="width:100%;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:8px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;">🔄 سحب / تحديث الجدول من منصة مدرستي</button>
             <div id="sa-week-columns-wrap"></div>
           </div>
 
-          <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:8px;padding:8px 12px 12px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;">
-            <div style="background:#ffffff;border:1.5px solid #99f6e4;border-radius:12px;padding:9px;">
+          <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:8px;padding:8px 12px 12px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;background:${C_WHITE};">
+            <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:9px;">
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;">
-                <div style="background:#f0fdfa;padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:#64748b;font-weight:bold;">الحصة</div><div id="sa-disp-pnum" style="font-size:13px;color:#0f766e;font-weight:bold;">—</div></div>
-                <div style="background:#f0fdfa;padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:#64748b;font-weight:bold;">المادة</div><div id="sa-disp-subj" style="font-size:13px;color:#0f766e;font-weight:bold;">—</div></div>
-                <div style="background:#f0fdfa;padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:#64748b;font-weight:bold;">الصف / الفصل</div><div style="font-size:13px;color:#0f766e;font-weight:bold;"><span id="sa-disp-grade">—</span> (<span id="sa-disp-sec">—</span>)</div></div>
-                <div style="background:#f0fdfa;padding:6px 6px;border-radius:8px;grid-column:span 2;"><div style="font-size:10px;color:#64748b;font-weight:bold;">عنوان الدرس</div><div id="sa-disp-lname" style="font-size:13px;color:#0f766e;font-weight:bold;">—</div></div>
-                <div style="background:#f0fdfa;padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:#64748b;font-weight:bold;">الطلاب</div><div id="sa-disp-count" style="font-size:13px;color:#0f766e;font-weight:bold;">0 طالب</div></div>
+                <div style="background:${C_WHITE};border:1px solid ${C_GREEN_BDR};padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:${C_GREEN_DARK};font-weight:bold;">الحصة</div><div id="sa-disp-pnum" style="font-size:13px;color:${C_GREEN_DARK};font-weight:bold;">—</div></div>
+                <div style="background:${C_WHITE};border:1px solid ${C_GREEN_BDR};padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:${C_GREEN_DARK};font-weight:bold;">المادة</div><div id="sa-disp-subj" style="font-size:13px;color:${C_GREEN_DARK};font-weight:bold;">—</div></div>
+                <div style="background:${C_WHITE};border:1px solid ${C_GREEN_BDR};padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:${C_GREEN_DARK};font-weight:bold;">الصف / الفصل</div><div style="font-size:13px;color:${C_GREEN_DARK};font-weight:bold;"><span id="sa-disp-grade">—</span> (<span id="sa-disp-sec">—</span>)</div></div>
+                <div style="background:${C_WHITE};border:1px solid ${C_GREEN_BDR};padding:6px 6px;border-radius:8px;grid-column:span 2;"><div style="font-size:10px;color:${C_GREEN_DARK};font-weight:bold;">عنوان الدرس</div><div id="sa-disp-lname" style="font-size:13px;color:${C_GREEN_DARK};font-weight:bold;">—</div></div>
+                <div style="background:${C_WHITE};border:1px solid ${C_GREEN_BDR};padding:6px 4px;border-radius:8px;"><div style="font-size:10px;color:${C_GREEN_DARK};font-weight:bold;">الطلاب</div><div id="sa-disp-count" style="font-size:13px;color:${C_GREEN_DARK};font-weight:bold;">0 طالب</div></div>
               </div>
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:7px;flex-wrap:wrap;">
-                <div id="sa-auto-status" style="font-size:12px;font-weight:bold;color:#065f46;flex:1;">اختر حصة من تبويب «جدول حصصي» لجلب طلابها مباشرة.</div>
-                <button id="sa-manual-refresh-students" type="button" style="background:#0d9488;border:none;color:#fff;padding:6px 10px;border-radius:7px;font-size:11.5px;font-weight:bold;cursor:pointer;">🔄 تحديث الطلاب</button>
+                <div id="sa-auto-status" style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};flex:1;">اختر حصة من تبويب «جدول حصصي» لجلب طلابها مباشرة.</div>
+                <button id="sa-manual-refresh-students" type="button" style="background:${C_GREEN_MAIN};border:none;color:${C_WHITE};padding:6px 10px;border-radius:7px;font-size:11.5px;font-weight:bold;cursor:pointer;">تحديث الطلاب</button>
               </div>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-              <div style="background:#ecfdf5;border:1.5px solid #6ee7b7;color:#065f46;padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">✅ الحاضرون: <span id="sa-present-num">0</span></div>
-              <div style="background:#fef2f2;border:1.5px solid #fca5a5;color:#991b1b;padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">❌ الغائبون: <span id="sa-absent-num">0</span></div>
+              <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">✅ الحاضرون: <span id="sa-present-num">0</span></div>
+              <div style="background:${C_RED_SOFT};border:1.5px solid ${C_RED_MAIN};color:${C_RED_DARK};padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">❌ الغائبون: <span id="sa-absent-num">0</span></div>
             </div>
-            <div id="sa-students-list-box" style="flex:1;min-height:130px;overflow-y:auto;background:#ffffff;border:1.5px solid #cbd5e1;border-radius:12px;padding:8px;">
-              <div style="text-align:center;color:#64748b;padding:20px 12px;font-size:13.5px;">اختر حصة من جدول حصصك ليتم جلب جميع الطلاب وتحضيرهم تلقائياً.</div>
+            <div id="sa-students-list-box" style="flex:1;min-height:130px;overflow-y:auto;background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:8px;">
+              <div style="text-align:center;color:${C_GREEN_DARK};padding:20px 12px;font-size:13.5px;">اختر حصة من جدول حصصك ليتم جلب جميع الطلاب وتحضيرهم تلقائياً.</div>
             </div>
-            <button id="sa-save-madrasati-btn" type="button" style="width:100%;background:#0d9488;color:#fff;border:none;padding:12px;border-radius:11px;font-weight:bold;font-size:15px;cursor:pointer;">💾 تحضير الآن / حفظ في منصة مدرستي</button>
+            <button id="sa-save-madrasati-btn" type="button" style="width:100%;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:12px;border-radius:11px;font-weight:bold;font-size:15px;cursor:pointer;">حفظ التحضير في منصة مدرستي</button>
             <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:5px;">
-              <button id="sa-pr-all" type="button" style="background:#fff;border:1.5px solid #cbd5e1;color:#1e293b;padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">🖨️ الكل</button>
-              <button id="sa-pr-pres" type="button" style="background:#ecfdf5;border:1.5px solid #a7f3d0;color:#065f46;padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">✅ الحاضرون</button>
-              <button id="sa-pr-abs" type="button" style="background:#fef2f2;border:1.5px solid #fecaca;color:#991b1b;padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">❌ الغائبون</button>
-              <button id="sa-quick-cert-btn" type="button" style="background:#e0f2fe;border:1.5px solid #7dd3fc;color:#0369a1;padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">🏅 شهادة شكر</button>
+              <button id="sa-pr-all" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">🖨️ الكل</button>
+              <button id="sa-pr-pres" type="button" style="background:${C_GREEN_MAIN};border:none;color:${C_WHITE};padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">✅ الحاضرون</button>
+              <button id="sa-pr-abs" type="button" style="background:${C_RED_MAIN};border:none;color:${C_WHITE};padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">❌ الغائبون</button>
+              <button id="sa-quick-cert-btn" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:7px 2px;border-radius:9px;font-weight:bold;font-size:11.5px;cursor:pointer;">🏅 شهادة شكر</button>
             </div>
           </div>
 
-          <div id="sa-pane-tools" style="display:none;flex-direction:column;gap:10px;padding:8px 12px 14px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;">
-            <div id="sa-tools-progress-card" style="background:#ffffff;border:1.5px solid #99f6e4;border-radius:12px;padding:10px 12px;"></div>
+          <div id="sa-pane-tools" style="display:none;flex-direction:column;gap:8px;padding:8px 12px 16px;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch;background:${C_WHITE};">
+            <div id="sa-tools-progress-card" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:10px 12px;"></div>
 
-            <div style="background:#ffffff;border:1.5px solid #cbd5e1;border-radius:12px;padding:10px;">
-              <input id="sa-tools-search-input" type="text" placeholder="🔍 بحث سريع في أقسام المنصة وحصص الجدول..." style="width:100%;padding:8px 10px;border:1.5px solid #cbd5e1;border-radius:8px;font-size:13px;outline:none;">
+            <div style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:8px;">
+              <input id="sa-tools-search-input" type="text" placeholder="🔍 بحث سريع في أقسام المنصة وحصص الجدول..." style="width:100%;padding:8px 10px;border:1.5px solid ${C_GREEN_BDR};border-radius:8px;font-size:13px;outline:none;box-sizing:border-box;">
               <div id="sa-tools-search-results"></div>
             </div>
 
-            <div style="font-size:12.5px;font-weight:bold;color:#334155;">⚡ وصول سريع لأقسام منصة مدرستي (بصلاحيات حسابك)</div>
+            <div class="sa-tools-section-title">المقررات والمصادر</div>
             <div class="sa-tools-grid">
-              <button id="sa-tool-courses" class="sa-tool-tile" style="background:linear-gradient(135deg,#0284c7,#0369a1);"><span class="sa-ico">📚</span>المقررات والمصادر</button>
-              <button id="sa-tool-assignments" class="sa-tool-tile" style="background:linear-gradient(135deg,#16a34a,#15803d);"><span class="sa-ico">📝</span>الواجبات</button>
-              <button id="sa-tool-exams" class="sa-tool-tile" style="background:linear-gradient(135deg,#be123c,#9f1239);"><span class="sa-ico">📊</span>الاختبارات</button>
-              <button id="sa-tool-reports" class="sa-tool-tile" style="background:linear-gradient(135deg,#4f46e5,#4338ca);"><span class="sa-ico">📑</span>التقارير والإحصائيات</button>
-              <button id="sa-tool-tracking" class="sa-tool-tile" style="background:linear-gradient(135deg,#0f766e,#115e59);"><span class="sa-ico">📋</span>سجلات المتابعة</button>
-              <button id="sa-tool-comm" class="sa-tool-tile" style="background:linear-gradient(135deg,#7c3aed,#6d28d9);"><span class="sa-ico">💬</span>التواصل والاستفسارات</button>
+              <button data-sec="pathways" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🧭</span>المسارات التعليمية</button>
+              <button data-sec="courses" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📚</span>مقرراتي</button>
+              <button data-sec="assignments" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📝</span>الواجبات</button>
+              <button data-sec="exams" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📋</span>الاختبارات</button>
+              <button data-sec="enrichments" class="sa-tool-tile sa-tile-green"><span class="sa-ico">💡</span>بنك الإثراءات</button>
+              <button data-sec="schedule" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📅</span>الجدول الدراسي</button>
+              <button data-sec="activities" class="sa-tool-tile sa-tile-green"><span class="sa-ico">✅</span>الأنشطة والمهام</button>
+              <button data-sec="qbank" class="sa-tool-tile sa-tile-white"><span class="sa-ico">❓</span>بنك الأسئلة</button>
+              <button data-sec="extralessons" class="sa-tool-tile sa-tile-green"><span class="sa-ico">➕</span>الحصص الإضافية</button>
+              <button data-sec="discussions" class="sa-tool-tile sa-tile-white"><span class="sa-ico">💭</span>لوحات النقاش</button>
+              <button data-sec="sources" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📖</span>المصادر التعليمية</button>
             </div>
 
-            <div style="font-size:12.5px;font-weight:bold;color:#334155;margin-top:4px;">🛠️ أدوات مساعدة مدمجة (بدون ملفات خارجية)</div>
+            <div class="sa-tools-section-title">سجلات المتابعة اليومية</div>
             <div class="sa-tools-grid">
-              <button id="sa-tool-whiteboard" class="sa-tool-tile" style="background:linear-gradient(135deg,#2563eb,#1d4ed8);"><span class="sa-ico">🎨</span>السبورة الذكية</button>
-              <button id="sa-tool-cert" class="sa-tool-tile" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);"><span class="sa-ico">🏅</span>شهادات شكر</button>
-              <button id="sa-tool-qr" class="sa-tool-tile" style="background:linear-gradient(135deg,#1e293b,#0f172a);"><span class="sa-ico">📱</span>مولّد كيو آر كود</button>
-              <button id="sa-tool-print-page" class="sa-tool-tile" style="background:linear-gradient(135deg,#4338ca,#312e81);"><span class="sa-ico">🖨️</span>نسخ وطباعة التحضير</button>
+              <button data-sec="track_settings" class="sa-tool-tile sa-tile-white"><span class="sa-ico">⚙️</span>إعدادات المتابعة</button>
+              <button data-sec="track_classes" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📒</span>سجلات متابعة الفصول</button>
+              <button data-sec="final_grades" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🎓</span>سجل الدرجات النهائي</button>
+              <button data-sec="student_alerts" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🔔</span>إشعارات الطلاب</button>
+            </div>
+
+            <div class="sa-tools-section-title">التقارير والإحصائيات</div>
+            <div class="sa-tools-grid">
+              <button data-sec="teacher_reports" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📊</span>تقارير المعلم</button>
+              <button data-sec="student_reports" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📈</span>تقارير الطلاب</button>
+            </div>
+
+            <div class="sa-tools-section-title">التواصل المجتمعي وأقسام المنصة</div>
+            <div class="sa-tools-grid">
+              <button data-sec="messages" class="sa-tool-tile sa-tile-white"><span class="sa-ico">✉️</span>الرسائل</button>
+              <button data-sec="meetings" class="sa-tool-tile sa-tile-green"><span class="sa-ico">👥</span>اللقاءات</button>
+              <button data-sec="announcements" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📢</span>الإعلانات</button>
+              <button data-sec="inquiries" class="sa-tool-tile sa-tile-green"><span class="sa-ico">❓</span>استفسارات الطلاب</button>
+              <button data-sec="students_list" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🧑‍🎓</span>قائمة الطلاب</button>
+              <button data-sec="calendar" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🗓️</span>التقويم</button>
+              <button data-sec="tickets" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🛠️</span>البلاغات</button>
+            </div>
+
+            <div class="sa-tools-section-title">أدوات مساعدة مدمجة (بدون ملفات خارجية)</div>
+            <div class="sa-tools-grid">
+              <button id="sa-tool-whiteboard" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🎨</span>السبورة الذكية</button>
+              <button id="sa-tool-cert" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🏅</span>شهادات شكر</button>
+              <button id="sa-tool-qr" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📱</span>مولّد كيو آر كود</button>
+              <button id="sa-tool-print-page" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🖨️</span>نسخ وطباعة التحضير</button>
             </div>
           </div>
         </div>
@@ -1450,13 +1522,39 @@
       document.getElementById('sa-pr-abs').onclick = () => printSheet('absent');
       document.getElementById('sa-quick-cert-btn').onclick = openCertificateModal;
 
-      // ربط أزرار مركز أدوات مدرستي
-      document.getElementById('sa-tool-courses').onclick = () => openMadrasatiSection(['المقررات والمصادر', 'المقررات', 'course'], 'المقررات والمصادر');
-      document.getElementById('sa-tool-assignments').onclick = () => openMadrasatiSection(['الواجبات', 'assignment'], 'الواجبات');
-      document.getElementById('sa-tool-exams').onclick = () => openMadrasatiSection(['الاختبارات', 'exam', 'quiz'], 'الاختبارات');
-      document.getElementById('sa-tool-reports').onclick = () => openMadrasatiSection(['التقارير والإحصائيات', 'التقارير', 'report'], 'التقارير والإحصائيات');
-      document.getElementById('sa-tool-tracking').onclick = () => openMadrasatiSection(['سجلات المتابعة', 'متابعة الفصول'], 'سجلات المتابعة');
-      document.getElementById('sa-tool-comm').onclick = () => openMadrasatiSection(['التواصل المجتمعي', 'استفسارات الطلاب', 'رسائل'], 'التواصل والاستفسارات');
+      const SECTION_MAP = {
+        pathways: [['المسارات التعليمية', 'pathway'], 'المسارات التعليمية'],
+        courses: [['مقرراتي', 'المقررات', 'course'], 'مقرراتي'],
+        assignments: [['الواجبات', 'assignment'], 'الواجبات'],
+        exams: [['الاختبارات', 'exam', 'quiz'], 'الاختبارات'],
+        enrichments: [['بنك الإثراءات', 'الإثراءات', 'enrichment'], 'بنك الإثراءات'],
+        schedule: [['الجدول الدراسي', 'timetable', 'schedule'], 'الجدول الدراسي'],
+        activities: [['الأنشطة', 'المهام الأدائية', 'activity'], 'الأنشطة والمهام الأدائية'],
+        qbank: [['بنك الاسئلة', 'بنك الأسئلة', 'questionbank'], 'بنك الأسئلة'],
+        extralessons: [['الحصص الإضافية', 'extralesson'], 'الحصص الإضافية'],
+        discussions: [['لوحات النقاش', 'discussion'], 'لوحات النقاش'],
+        sources: [['المصادر التعليمية', 'resource'], 'المصادر التعليمية'],
+        track_settings: [['إعدادات سجلات المتابعة', 'إعدادات المتابعة'], 'إعدادات سجلات المتابعة'],
+        track_classes: [['سجلات متابعة الفصول', 'متابعة الفصول'], 'سجلات متابعة الفصول'],
+        final_grades: [['سجل الدرجات النهائي', 'الدرجات النهائي'], 'سجل الدرجات النهائي'],
+        student_alerts: [['اشعارات الطلاب', 'إشعارات الطلاب'], 'إشعارات الطلاب'],
+        teacher_reports: [['تقارير المعلم', 'التقارير والإحصائيات'], 'تقارير المعلم'],
+        student_reports: [['تقارير الطلاب'], 'تقارير الطلاب'],
+        messages: [['الرسائل', 'message'], 'الرسائل'],
+        meetings: [['اللقاءات', 'meeting'], 'اللقاءات'],
+        announcements: [['الإعلانات', 'announcement'], 'الإعلانات'],
+        inquiries: [['استفسارات الطلاب', 'inquiry'], 'استفسارات الطلاب'],
+        students_list: [['قائمة الطلاب', 'student'], 'قائمة الطلاب'],
+        calendar: [['التقويم', 'calendar'], 'التقويم'],
+        tickets: [['البلاغات', 'ticket'], 'البلاغات']
+      };
+
+      document.querySelectorAll('#sa-pane-tools [data-sec]').forEach(btn => {
+        btn.onclick = () => {
+          const entry = SECTION_MAP[btn.getAttribute('data-sec')];
+          if (entry) openMadrasatiSection(entry[0], entry[1]);
+        };
+      });
 
       document.getElementById('sa-tool-whiteboard').onclick = openWhiteboardModal;
       document.getElementById('sa-tool-cert').onclick = openCertificateModal;
@@ -1468,7 +1566,7 @@
 
       checkPendingPostReloadSaveResult();
       evaluateCurrentStageAndMode(false);
-    } catch (err) { console.error('[SmartAttendance 53.0] buildAppUI error:', err); }
+    } catch (err) { console.error('[SmartAttendance 53.1] buildAppUI error:', err); }
   }
 
   function checkPendingPostReloadSaveResult() {
@@ -1563,7 +1661,7 @@
     activeStudentsList = studentsArray;
     if (document.getElementById('sa-disp-count')) document.getElementById('sa-disp-count').textContent = `${activeStudentsList.length} طالب`;
     const statusEl = document.getElementById('sa-auto-status');
-    if (statusEl) { statusEl.textContent = `✅ تم استيراد (${activeStudentsList.length} طالب) وتحضيرهم آلياً — استبعد الغائب ثم اضغط تحضير الآن`; statusEl.style.color = '#065f46'; }
+    if (statusEl) { statusEl.textContent = `✅ تم استيراد (${activeStudentsList.length} طالب) وتحضيرهم آلياً — استبعد الغائب ثم اضغط حفظ`; statusEl.style.color = C_GREEN_DARK; }
     renderStudentsCards();
   }
 
@@ -1576,14 +1674,14 @@
     const box = document.getElementById('sa-students-list-box');
     if (!box || activeStudentsList.length === 0) return;
     box.innerHTML = activeStudentsList.map((st, idx) => `
-      <div class="sa-v51-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;margin-bottom:6px;border-radius:10px;background:${st.present ? '#ecfdf5' : '#fef2f2'};border:1.5px solid ${st.present ? '#6ee7b7' : '#fca5a5'};cursor:pointer;">
+      <div class="sa-v51-student-card" data-i="${idx}" style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;margin-bottom:6px;border-radius:10px;background:${st.present ? C_GREEN_SOFT : C_RED_SOFT};border:1.5px solid ${st.present ? C_GREEN_MAIN : C_RED_MAIN};cursor:pointer;">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <span style="background:${st.present ? '#0d9488' : '#dc2626'};color:#fff;width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:bold;flex-shrink:0;">${idx + 1}</span>
-          <span style="font-size:14.5px;font-weight:bold;color:#1e293b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${st.name}</span>
+          <span style="background:${st.present ? C_GREEN_MAIN : C_RED_MAIN};color:${C_WHITE};width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:bold;flex-shrink:0;">${idx + 1}</span>
+          <span style="font-size:14.5px;font-weight:bold;color:${st.present ? C_GREEN_DARK : C_RED_DARK};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${st.name}</span>
         </div>
         <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
-          <span style="font-size:12.5px;font-weight:bold;color:${st.present ? '#065f46' : '#991b1b'};">${st.present ? 'حاضر' : 'غائب'}</span>
-          <input type="checkbox" ${st.present ? 'checked' : ''} style="width:20px;height:20px;accent-color:#0d9488;cursor:pointer;">
+          <span style="font-size:12.5px;font-weight:bold;color:${st.present ? C_GREEN_DARK : C_RED_DARK};">${st.present ? 'حاضر' : 'غائب'}</span>
+          <input type="checkbox" ${st.present ? 'checked' : ''} style="width:20px;height:20px;accent-color:${C_GREEN_MAIN};cursor:pointer;">
         </div>
       </div>`).join('');
     box.querySelectorAll('.sa-v51-student-card').forEach(card => {
@@ -1637,11 +1735,11 @@
   }
 
   function printSheet(mode) {
-    if (activeStudentsList.length === 0) return alert('لا توجد قائمة طلاب للطباعة حالياً.');
+    if (activeStudentsList.length === 0) return showErrorPopup('لا توجد قائمة طلاب للطباعة حالياً.');
     const titles = { all: 'كشف الحضور والغياب الكامل', present: 'كشف الطلاب الحاضرين فقط', absent: 'كشف الطلاب الغائبين فقط' };
     const filtered = activeStudentsList.filter(s => mode === 'present' ? s.present : mode === 'absent' ? !s.present : true);
     const w = window.open('', '_blank', 'width=850,height=650');
-    w.document.write(`<html lang="ar" dir="rtl"><head><title>${titles[mode]}</title><style>body{font-family:Tahoma,sans-serif;padding:24px;}h2{text-align:center;color:#0f766e;}table{width:100%;border-collapse:collapse;}th,td{border:1px solid #cbd5e1;padding:9px;text-align:right;}th{background:#0f766e;color:#fff;}</style></head><body><h2>${titles[mode]}</h2><table><thead><tr><th>م</th><th>اسم الطالب</th><th>الحالة</th></tr></thead><tbody>${filtered.map((s, i) => `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.present ? 'حاضر' : 'غائب'}</td></tr>`).join('')}</tbody></table><script>window.onload=function(){window.print();};<\/script></body></html>`);
+    w.document.write(`<html lang="ar" dir="rtl"><head><title>${titles[mode]}</title><style>body{font-family:Tahoma,sans-serif;padding:24px;}h2{text-align:center;color:${mode === 'absent' ? C_RED_DARK : C_GREEN_DARK};}table{width:100%;border-collapse:collapse;}th,td{border:1px solid ${mode === 'absent' ? C_RED_BDR : C_GREEN_MAIN};padding:9px;text-align:right;}th{background:${mode === 'absent' ? C_RED_MAIN : C_GREEN_MAIN};color:${C_WHITE};}</style></head><body><h2>${titles[mode]}</h2><table><thead><tr><th>م</th><th>اسم الطالب</th><th>الحالة</th></tr></thead><tbody>${filtered.map((s, i) => `<tr><td>${i + 1}</td><td>${s.name}</td><td>${s.present ? 'حاضر' : 'غائب'}</td></tr>`).join('')}</tbody></table><script>window.onload=function(){window.print();};<\/script></body></html>`);
     w.document.close();
   }
 
