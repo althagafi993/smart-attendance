@@ -1,154 +1,107 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>تثبيت أداة التحضير الذكي – منصة مدرستي</title>
-<style>
-:root{--bg:#f4f7f7;--card:#fff;--tx:#0f172a;--mut:#475569;--pri:#0f766e;--pri2:#115e59;--bd:#d6e0e0;--warn:#fef3c7;--warnt:#92400e;--code:#0f172a;--codet:#e2e8f0}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1414;--card:#122020;--tx:#e8f1f0;--mut:#9fb4b2;--pri:#14b8a6;--pri2:#0d9488;--bd:#244040;--warn:#3a2f0b;--warnt:#fcd34d;--code:#050b0b;--codet:#cbd5e1}}
-*{box-sizing:border-box}
-html,body{margin:0}
-body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.8;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-.wrap{max-width:720px;margin:0 auto;padding:18px 16px 40px}
-header{background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;border-radius:18px;padding:22px 18px;text-align:center}
-header h1{margin:0 0 6px;font-size:22px}
-header p.by{margin:0;opacity:.92;font-size:14px}
-.btn.go{background:#fff;color:var(--pri2);margin-top:14px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0}
-.tab{border:1.5px solid var(--bd);background:var(--card);color:var(--tx);padding:12px 6px;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;touch-action:manipulation}
-.tab[aria-selected=true]{background:var(--pri);border-color:var(--pri);color:#fff}
-.panel{display:none}.panel.on{display:block}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-bottom:14px}
-.card h2{margin:0 0 6px;font-size:17px}
-.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:99px;background:var(--pri);color:#fff;margin-inline-start:6px}
-.badge.alt{background:var(--mut)}
-ul{margin:8px 0 0;padding-inline-start:20px}
-li{margin-bottom:6px}
-.btn{display:block;width:100%;text-align:center;text-decoration:none;border:none;background:var(--pri);color:#fff;padding:14px;border-radius:12px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;margin-top:10px;touch-action:manipulation}
-.btn.sec{background:transparent;color:var(--pri);border:1.5px solid var(--pri)}
-.note{background:var(--warn);color:var(--warnt);border-radius:12px;padding:10px 12px;font-size:13.5px;margin-top:10px}
-pre{direction:ltr;text-align:left;background:var(--code);color:var(--codet);padding:12px;border-radius:10px;overflow-x:auto;font-size:12px;margin:10px 0 0;white-space:pre-wrap;word-break:break-all}
-.ok{color:var(--pri);font-weight:700}
-footer{text-align:center;color:var(--mut);font-size:12.5px;margin-top:20px}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>أداة تحضير الطلاب الذكية — منصة مدرستي</title>
+  <style>
+    :root {
+      --green-dark: #065f46;
+      --green-main: #059669;
+      --green-soft: #ecfdf5;
+      --green-bdr: #a7f3d0;
+      --slate: #1e293b;
+      --muted: #475569;
+      --bg: #f8fafc;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", Tahoma, sans-serif; }
+    body { background: var(--bg); color: var(--slate); line-height: 1.7; padding: 20px 14px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, var(--green-main), var(--green-dark));
+      color: #fff; padding: 28px 22px; border-radius: 18px; text-align: center;
+      box-shadow: 0 10px 26px rgba(6, 95, 70, 0.22); margin-bottom: 20px;
+    }
+    .hero h1 { font-size: 24px; margin-bottom: 6px; }
+    .hero p { font-size: 14px; opacity: 0.94; margin-bottom: 16px; }
+    .btn-install {
+      display: inline-block; background: #fff; color: var(--green-dark);
+      padding: 12px 26px; border-radius: 12px; font-weight: bold; font-size: 15px;
+      text-decoration: none; box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+    }
+    .card {
+      background: #fff; border: 1.5px solid #e2e8f0; border-radius: 14px;
+      padding: 18px; margin-bottom: 14px; box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+    }
+    .card h2 {
+      font-size: 17px; color: var(--green-dark); margin-bottom: 10px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .steps { padding-right: 20px; font-size: 14px; color: var(--muted); }
+    .steps li { margin-bottom: 6px; }
+    .links-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .btn-link {
+      display: inline-block; background: var(--green-soft); color: var(--green-dark);
+      border: 1.5px solid var(--green-bdr); padding: 7px 14px; border-radius: 9px;
+      font-size: 13px; font-weight: bold; text-decoration: none;
+    }
+    .note {
+      background: #fffbeb; border: 1.5px solid #fcd34d; color: #92400e;
+      padding: 12px 14px; border-radius: 12px; font-size: 13px; margin-top: 10px;
+    }
+    footer { text-align: center; font-size: 12.5px; color: var(--muted); margin-top: 22px; }
+  </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-  <h1>📋 أداة التحضير الذكي لمنصة مدرستي</h1>
-  <p class="by">تصميم عبد الرحمن الثقفي</p>
-  <a class="btn go" href="https://madrasati.sa" target="_blank" rel="noopener">🏫 الذهاب إلى منصة مدرستي</a>
-</header>
+  <div class="container">
+    <div class="hero">
+      <h1>أداة تحضير الطلاب الذكية — منصة مدرستي</h1>
+      <p>إصدار مخصص بالكامل لتحضير الطلاب بسرعة وسهولة • تصميم: عبد الرحمن الثقفي</p>
+      <a class="btn-install" href="smart-attendance.user.js">⬇️ تثبيت / تحديث الأداة الآن (56.4)</a>
+    </div>
 
-<div class="tabs" role="tablist">
-  <button class="tab" role="tab" data-p="ios">🍎 آيفون / آيباد</button>
-  <button class="tab" role="tab" data-p="android">🤖 أندرويد</button>
-  <button class="tab" role="tab" data-p="desktop">💻 الكمبيوتر</button>
-</div>
+    <div class="card">
+      <h2>💻 أولاً: أجهزة الكمبيوتر (ويندوز — Chrome / Edge / Brave)</h2>
+      <ol class="steps">
+        <li>ثبّت إضافة <strong>Tampermonkey</strong> من المتجر المناسب لمتصفحك.</li>
+        <li>من صفحة الإضافات في المتصفح، تأكد من تفعيل <strong>وضع المطوّر (Developer Mode)</strong>.</li>
+        <li>اضغط على زر <strong>«تثبيت / تحديث الأداة الآن»</strong> بالأعلى ثم اضغط <strong>تثبيت (Install)</strong>.</li>
+        <li>ادخل منصة مدرستي؛ ستظهر الأداة مصغّرة أسفل اليسار، وبعد اختيار المدرسة تفتح تلقائياً.</li>
+      </ol>
+      <div class="links-row">
+        <a class="btn-link" target="_blank" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo">متجر كروم (Chrome / Brave)</a>
+        <a class="btn-link" target="_blank" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd">متجر مايكروسوفت إيدج (Edge)</a>
+      </div>
+    </div>
 
-<!-- iOS -->
-<section class="panel" id="p-ios">
-  <div class="card">
-    <h2>الطريقة الموصى بها <span class="badge">مجانية</span></h2>
-    <ul>
-      <li>ثبّت تطبيق <b>Userscripts</b> من App Store.</li>
-      <li>الإعدادات ← Safari ← الامتدادات ← فعّله واسمح لـ madrasati.sa.</li>
-      <li>افتح التطبيق واختر مجلداً عبر <b>Set Directory</b>.</li>
-      <li>اضغط «تثبيت الأداة»، ثم <b>aA</b> ← Userscripts ← <b>Install</b>.</li>
-    </ul>
-    <a class="btn" data-install href="smart-attendance.user.js">⬇️ تثبيت الأداة</a>
+    <div class="card">
+      <h2>📱 ثانياً: أجهزة الأندرويد (متصفح إيدج / Kiwi Browser)</h2>
+      <ol class="steps">
+        <li>استخدم متصفح <strong>Kiwi Browser</strong> أو <strong>Microsoft Edge</strong> على الأندرويد.</li>
+        <li>ثبّت إضافة <strong>Tampermonkey</strong> من الرابط أدناه وفعّل خيار <strong>وضع المطوّر</strong> إن ظهر.</li>
+        <li>ارجع لهذه الصفحة واضغط <strong>«تثبيت / تحديث الأداة الآن»</strong> لتثبيتها داخل Tampermonkey.</li>
+        <li>افتح منصة مدرستي من نفس المتصفح واختر المدرسة لتعمل الأداة فوراً.</li>
+      </ol>
+      <div class="links-row">
+        <a class="btn-link" target="_blank" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo">Tampermonkey لمتصفح Kiwi</a>
+        <a class="btn-link" target="_blank" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd">Tampermonkey لمتصفح إيدج أندرويد</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🍎 ثالثاً: أجهزة الآيفون (Safari)</h2>
+      <ol class="steps">
+        <li>ثبّت تطبيق <strong>Userscripts</strong> من App Store وفعّله من <em>الإعدادات ← سفاري ← الملحقات</em>.</li>
+        <li>افتح هذه الصفحة في Safari واضغط <strong>«تثبيت / تحديث الأداة الآن»</strong> واحفظ الملف داخل مجلد Userscripts.</li>
+        <li>اسمح للملحق بالعمل على موقع <code>madrasati.sa</code> ثم حدّث صفحة منصة مدرستي.</li>
+      </ol>
+    </div>
+
+    <div class="note">
+      <strong>تنبيه مهم عند التحديث:</strong> إذا كانت لديك نسخة قديمة داخل Tampermonkey، قم بتعطيلها أو حذفها حتى تبقى النسخة <strong>56.4</strong> فقط هي المفعّلة، ثم حدّث صفحة منصة مدرستي.
+    </div>
+
+    <footer>جميع الحقوق محفوظة © أداة تحضير الطلاب الذكية — تصميم: عبد الرحمن الثقفي</footer>
   </div>
-  <div class="card">
-    <h2>بدون إضافات <span class="badge alt">احتياطية</span></h2>
-    <ul>
-      <li>انسخ الرابط، وأضف أي صفحة إلى المفضلة.</li>
-      <li>عدّل الإشارة وضع الرابط مكان عنوانها.</li>
-      <li>داخل مدرستي اضغط الإشارة لتشغيل الأداة.</li>
-    </ul>
-    <button class="btn sec" data-copy>📋 نسخ الرابط الاحتياطي</button>
-  </div>
-</section>
-
-<!-- Android -->
-<section class="panel" id="p-android">
-  <div class="card">
-    <h2>الطريقة الموصى بها <span class="badge">مجانية</span></h2>
-    <ul>
-      <li>كروم لا يدعم الإضافات، فاستخدم <b>Edge</b> أو <b>Firefox</b>.</li>
-      <li>ثبّت إضافة <b>Tampermonkey</b> من قائمة الإضافات.</li>
-      <li>اضغط «تثبيت الأداة» ثم <b>Install</b>.</li>
-    </ul>
-    <a class="btn" data-install href="smart-attendance.user.js">⬇️ تثبيت الأداة</a>
-  </div>
-  <div class="card">
-    <h2>على كروم <span class="badge alt">احتياطية</span></h2>
-    <ul>
-      <li>انسخ الرابط وافتح مدرستي وسجّل الدخول.</li>
-      <li>اكتب <code>javascript:</code> بيدك في شريط العنوان ثم الصق بقية الرابط وEnter.</li>
-    </ul>
-    <button class="btn sec" data-copy>📋 نسخ الرابط الاحتياطي</button>
-  </div>
-</section>
-
-<!-- Desktop -->
-<section class="panel" id="p-desktop">
-  <div class="card">
-    <h2>كروم / إيدج / فايرفوكس</h2>
-    <ul>
-      <li>ثبّت إضافة <b>Tampermonkey</b>.</li>
-      <li>اضغط «تثبيت الأداة» ثم <b>Install</b>.</li>
-    </ul>
-    <a class="btn" data-install href="smart-attendance.user.js">⬇️ تثبيت الأداة</a>
-  </div>
-  <div class="card">
-    <h2>سفاري على ماك</h2>
-    <ul>
-      <li>ثبّت إضافة <b>Userscripts</b> ثم «تثبيت الأداة».</li>
-    </ul>
-  </div>
-</section>
-
-</div>
-
-<script>
-(function(){
-  var BASE = new URL('smart-attendance.user.js', location.href).href;
-  var BM = "javascript:(function(){if(window.__SA_52_LOADED__){alert('الأداة تعمل بالفعل');return}" +
-    "var s=document.createElement('script');s.src='" + BASE + "?v='+Date.now();" +
-    "s.onerror=function(){alert('تعذر التحميل. جرّب طريقة الإضافة بدلاً من ذلك.')};" +
-    "(document.head||document.documentElement).appendChild(s)})();";
-
-  function detect(){
-    var ua = navigator.userAgent || '';
-    var iPad = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
-    if (/iPhone|iPad|iPod/.test(ua) || iPad) return 'ios';
-    if (/Android/.test(ua)) return 'android';
-    return 'desktop';
-  }
-  function show(p){
-    document.querySelectorAll('.panel').forEach(function(el){ el.classList.toggle('on', el.id === 'p-' + p); });
-    document.querySelectorAll('.tab').forEach(function(t){ t.setAttribute('aria-selected', t.dataset.p === p); });
-  }
-  document.querySelectorAll('.tab').forEach(function(t){ t.addEventListener('click', function(){ show(t.dataset.p); }); });
-  document.querySelectorAll('[data-install]').forEach(function(a){ a.href = BASE; });
-
-  document.querySelectorAll('[data-copy]').forEach(function(b){
-    b.addEventListener('click', function(){
-      var done = function(){ var o = b.textContent; b.textContent = '✔ تم النسخ'; setTimeout(function(){ b.textContent = o; }, 1800); };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(BM).then(done, fallback);
-      } else fallback();
-      function fallback(){
-        var ta = document.createElement('textarea'); ta.value = BM; ta.style.position = 'fixed'; ta.style.opacity = '0';
-        document.body.appendChild(ta); ta.select();
-        try { document.execCommand('copy'); done(); } catch (e) { prompt('انسخ الرابط يدوياً:', BM); }
-        document.body.removeChild(ta);
-      }
-    });
-  });
-  show(detect());
-})();
-</script>
 </body>
 </html>
