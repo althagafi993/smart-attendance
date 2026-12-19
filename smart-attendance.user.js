@@ -6,6 +6,8 @@
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
 // @match        *://madrasati.sa/*
+// @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
+// @downloadURL  https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
 // @run-at       document-idle
 // @noframes
 // @grant        none
@@ -39,7 +41,7 @@
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
   const compact = s => String(s || '').replace(/\s+/g, '');
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&', '<': '<', '>': '>', '"': '"', "'": ''' }[c]));
   const label = el => norm(el.innerText || el.textContent || el.value || el.getAttribute('title') || el.getAttribute('aria-label'));
   const countDays = t => WEEK_DAYS.filter(d => d.match.some(m => t.includes(m))).length;
 
