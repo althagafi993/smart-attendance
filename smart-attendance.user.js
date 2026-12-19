@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      63.0
+// @version      63.1
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
@@ -95,8 +95,8 @@
   }
 
   // يبحث بالأولوية: تطابق تام ثم تطابق قريب الطول (لا يلتقط عناصر كبيرة)
-  function findBtn(keys, root = document) {
-    const els = [...root.querySelectorAll('button, a, input[type="submit"], input[type="button"], [role="button"]')].filter(el => isVisible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
+  function findBtn(keys, root = document, allowDisabled = false) {
+    const els = [...root.querySelectorAll('button, a, input[type="submit"], input[type="button"], [role="button"]')].filter(el => isVisible(el) && (allowDisabled || (!el.disabled && el.getAttribute('aria-disabled') !== 'true')));
     const nk = keys.map(compact);
     for (const k of nk) { const e = els.find(el => compact(label(el)) === k); if (e) return e; }
     for (const k of nk) { const e = els.find(el => { const t = compact(label(el)); return t.includes(k) && t.length < k.length + 12; }); if (e) return e; }
@@ -112,9 +112,10 @@
   }
 
   /* ───────────── التواريخ ───────────── */
+  let HF = null;
   function hijri(d) {
     try {
-      const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d);
+      const p = (HF || (HF = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { year: 'numeric', month: '2-digit', day: '2-digit' }))).formatToParts(d);
       const g = t => (p.find(x => x.type === t) || {}).value || '';
       if (g('year') && g('month') && g('day')) return `${g('year')}/${g('month')}/${g('day')}`;
     } catch (e) {}
@@ -129,6 +130,38 @@
     WEEK_DAYS.forEach(d => { const t = new Date(sun); t.setDate(sun.getDate() + d.offset); m[d.key] = hijri(t); });
     return m;
   }
+  // تواريخ أيام الأسبوع تُشتق من تاريخ بداية الأسبوع الظاهر في مدرستي (لا من تاريخ الجهاز)
+  let dateCache = { start: '', map: null };
+  function gregorianOf(h) {
+    const base = new Date(); base.setHours(12, 0, 0, 0);
+    for (let i = 0; i <= 220; i++) for (const sg of [1, -1]) {
+      const d = new Date(base); d.setDate(base.getDate() + sg * i);
+      if (hijri(d) === h) return d;
+    }
+    return null;
+  }
+  function addHijriApprox(h, n) {
+    let [y, m, d] = h.split('/').map(Number);
+    d += n;
+    if (d > 30) { d -= 30; m++; if (m > 12) { m = 1; y++; } }
+    return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+  }
+  function datesFromStart(start) {
+    if (dateCache.start === start && dateCache.map) return dateCache.map;
+    const g = gregorianOf(start), m = {};
+    WEEK_DAYS.forEach(d => {
+      if (g) { const t = new Date(g); t.setDate(g.getDate() + d.offset); m[d.key] = hijri(t); }
+      else m[d.key] = addHijriApprox(start, d.offset);
+    });
+    dateCache = { start, map: m };
+    return m;
+  }
+  function shownDates() {
+    const p = platformWeek();
+    if (p) { store.set('pw', p.start, 12 * 3600e3); return datesFromStart(p.start); }
+    const st = store.get('pw');
+    return st ? datesFromStart(st) : weekDates(weekOffset);
+  }
   const shortDate = f => { const p = String(f || '').split('/'); return p.length === 3 ? `${+p[2]}/${+p[1]}` : ''; };
   function platformWeek() {
     const m = pageText().match(/(14\d{2}\/\d{2}\/\d{2})\s*[-–—]\s*(14\d{2}\/\d{2}\/\d{2})/);
@@ -138,7 +171,7 @@
   }
 
   /* ───────────── الحالة ───────────── */
-  const K = { slots: 'slots', week: 'week', phase: 'phase', slotId: 'slot_id', ver: 'verified', wk: 'attend_week', nav: 'did_nav', reason: 'last_reason' };
+  const K = { slots: 'slots', week: 'week', phase: 'phase', slotId: 'slot_id', ver: 'verified', learned: 'learned_save', url: 'sched_url', wk: 'attend_week', nav: 'did_nav', reason: 'last_reason' };
   let weekOffset = store.get(K.week, defaultOffset());
   let slots = store.get(K.slots, []);
   let students = [];
@@ -147,7 +180,7 @@
 
   const getPhase = () => store.get(K.phase);                       // { p, t }
   const setPhase = p => p ? store.set(K.phase, { p, t: Date.now() }, 180e3) : store.del(K.phase);
-  const weekId = () => (platformWeek() || { start: weekDates(weekOffset)['الأحد'] }).start;
+  const weekId = () => (platformWeek() || { start: store.get('pw') || weekDates(weekOffset)['الأحد'] }).start;
 
   // بعد إعادة تحميل الصفحة لا نستطيع استعادة قائمة الطلاب، فنبدأ من جديد
   if (['ready', 'submitting', 'late'].includes((getPhase() || {}).p)) setPhase(null);
@@ -247,7 +280,6 @@
     const p = platformWeek();
     if (!p) return;
     aligned = true;
-    if (p.start !== weekDates(weekOffset)['الأحد'] && weekOffset === 1) clickWeekArrow('next');
   }
   function autoOpenSchedule() {
     if (isTimetable() || isAttendance() || getPhase() || store.get(K.nav)) return;
@@ -350,10 +382,23 @@
     return null;
   }
 
-  function leaveToSchedule() {
-    const back = findBtn(BACK_KEYS);
-    if (back) back.click();
-    setTimeout(() => { if (!isTimetable()) { const l = findScheduleLink(); if (l) l.click(); } }, 1500);
+  let returning = false;
+  async function leaveToSchedule() {
+    if (returning) return;
+    returning = true;
+    try {
+      await sleep(600);
+      for (let i = 0; i < 6 && !isTimetable(); i++) {
+        const b = findBtn(BACK_KEYS), l = findScheduleLink();
+        if (i % 2 === 0 && b) strongClick(b);
+        else if (l) strongClick(l);
+        else if (b) strongClick(b);
+        else if (i === 3) history.back();
+        await waitFor(isTimetable, 2500);
+      }
+      const url = store.get(K.url);
+      if (!isTimetable() && url && url !== location.href) location.href = url;
+    } finally { returning = false; }
   }
 
   // رسالة الانتظار ثم استيراد/وضع السبب المناسب للتأخير
@@ -456,9 +501,84 @@
     setVerified(currentSlot, true);
     setPhase(null);
     closeOverlay();
-    render(true);
     toast('✓ تم تحضير الطلاب في منصة مدرستي بنجاح');
-    setTimeout(() => { const l = findScheduleLink(); if (l) l.click(); }, 800); // العودة للجدول
+    leaveToSchedule();
+  }
+
+  // نقرة كاملة بأحداث الفأرة لتستجيب أطر الواجهات الحديثة
+  function strongClick(el) {
+    if (!el) return;
+    try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
+    const o = { bubbles: true, cancelable: true, view: window };
+    try {
+      ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(t =>
+        el.dispatchEvent(t.startsWith('pointer') && window.PointerEvent ? new PointerEvent(t, o) : new MouseEvent(t.replace('pointer', 'mouse'), o)));
+    } catch (e) {}
+    el.click();
+  }
+
+  const CONFIRM_KEYS = ['نعم', 'تأكيد', 'موافق', 'حسنا', 'حسناً', 'متابعة', 'OK'];
+  function findConfirmDialog() {
+    return [...document.querySelectorAll('.swal2-popup, .modal.show, .modal.in, [role="dialog"], [role="alertdialog"], .cdk-overlay-pane, mat-dialog-container')]
+      .find(el => isVisible(el) && !LATE_KEYS.some(k => (el.innerText || '').includes(k)) && findBtn(CONFIRM_KEYS, el)) || null;
+  }
+  function findSaveBtn() {
+    const learned = store.get(K.learned);
+    return findBtn([...(learned ? [learned] : []), ...SAVE_KEYS, 'تحضير الطلاب']) || findBtn(SEND_KEYS);
+  }
+
+  // بعد الضغط: ننتظر دليلاً حقيقياً على النجاح (نافذة سبب / تأكيد / اختفاء الزر / صفحة عودة / الجدول)
+  async function awaitSubmitResult(btn, ms = 12000) {
+    const end = Date.now() + ms;
+    let gone = 0, confirmed = 0;
+    while (Date.now() < end) {
+      await sleep(400);
+      if (findLateModal()) return 'late';
+      const cd = findConfirmDialog();
+      if (cd && confirmed < 3) { strongClick(findBtn(CONFIRM_KEYS, cd)); confirmed++; await sleep(600); continue; }
+      if (isTimetable()) return 'done';
+      const st = probeState();
+      if (st === 'done') return 'done';
+      gone = isVisible(btn) ? 0 : gone + 1;
+      if (gone >= 4 && !cd && st !== 'open') return 'done';
+    }
+    return 'none';
+  }
+
+  let diagBtns = [];
+  function collectButtons() {
+    const seen = new Set(), out = [];
+    document.querySelectorAll('button, a, input[type="submit"], input[type="button"], [role="button"]').forEach(el => {
+      if (!isVisible(el)) return;
+      const t = label(el);
+      if (!t || t.length > 30 || seen.has(t)) return;
+      seen.add(t); out.push(el);
+    });
+    return out.slice(0, 16);
+  }
+  function showDiag(msg) {
+    diagBtns = collectButtons();
+    showOverlay('diag', msg);
+  }
+
+  async function handleSubmitResult(btn) {
+    const res = await awaitSubmitResult(btn);
+    if (res === 'late') { await lateFlow(); toast('ظهرت نافذة «سبب التأخير» — أدخل السبب لإتمام التحضير', 'warn'); }
+    else if (res === 'done') finish();
+    else showDiag('لم تستجب منصة مدرستي بعد الضغط على الزر. اختر من الأزرار الظاهرة في الصفحة الزر الصحيح وسأتذكره:');
+  }
+
+  async function submitPicked(i) {
+    if (busy) return;
+    const el = diagBtns[i];
+    if (!el || !el.isConnected) { toast('الزر لم يعد موجوداً في الصفحة', 'warn'); return; }
+    busy = true;
+    try {
+      store.set(K.learned, norm(label(el)), 90 * 24 * 3600e3);
+      showOverlay('loading', 'جاري الضغط على «' + norm(label(el)) + '» في مدرستي...');
+      strongClick(el);
+      await handleSubmitResult(el);
+    } finally { busy = false; }
   }
 
   async function submit(reason) {
@@ -467,14 +587,17 @@
     try {
       if (!reason) {
         if (!applyStudents()) return;
-        // الأولوية لزر الحفظ، وإن لم يوجد فزر «إرسال للموافقة»
-        const btn = findBtn([...SAVE_KEYS, 'تحضير الطلاب']) || findBtn(SEND_KEYS);
-        if (!btn) { toast('لم أجد زر الحفظ أو الإرسال للموافقة في صفحة مدرستي', 'error'); return; }
+        let btn = findSaveBtn() || await waitFor(findSaveBtn, 3000);
+        if (!btn) {
+          const dis = findBtn([...SAVE_KEYS, ...SEND_KEYS], document, true);
+          if (dis) { toast('زر الحفظ معطّل في مدرستي — تأكد من اكتمال الحقول المطلوبة', 'error'); return; }
+          showDiag('لم أجد زر الحفظ أو الإرسال للموافقة بالاسم المعتاد. اختر الزر الصحيح من الأزرار الظاهرة:');
+          return;
+        }
         setPhase('submitting');
-        btn.click();
-        const m = await waitFor(findLateModal, 2800);
-        if (m) { await lateFlow(); toast('ظهرت نافذة «سبب التأخير» — أدخل السبب لإتمام التحضير', 'warn'); return; }
-        finish();
+        showOverlay('loading', 'جاري الضغط على «' + norm(label(btn)) + '» والتأكد من استجابة مدرستي...');
+        strongClick(btn);
+        await handleSubmitResult(btn);
       } else {
         const m = findLateModal();
         if (!m) { afterLate(); return; }
@@ -486,7 +609,7 @@
         const ok = findBtn(['إرسال', 'تأكيد', 'حفظ', 'اعتماد', 'موافق'], m);
         if (!ok) { toast('لم أجد زر الإرسال في نافذة السبب', 'error'); return; }
         store.set(K.reason, reason, 30 * 24 * 3600e3);
-        ok.click();
+        strongClick(ok);
         const closed = await waitFor(() => !findLateModal(), 4000);
         if (closed) afterLate(); else toast('لم تُغلق نافذة السبب — تأكد من تعبئة الحقول المطلوبة في مدرستي', 'warn');
       }
@@ -577,7 +700,8 @@
     const wrap = $('wrap'), stats = $('stats');
     if (!wrap || !stats) return;
     const real = platformWeek();
-    const range = real ? real.label : `${weekDates(weekOffset)['الأحد']}  ←  ${weekDates(weekOffset)['الخميس']}`;
+    const sd = shownDates();
+    const range = real ? real.label : `${sd['الأحد']}  ←  ${sd['الخميس']}`;
     const key = range + '|' + slots.map(s => s.id + s.studentsAttended + (s.verified ? 'v' : '')).join(',');
     if (!force && key === lastKey) return;
     lastKey = key;
@@ -586,7 +710,7 @@
     $('prog').style.width = pct + '%';
     stats.innerHTML = `<span class="pill p1">الكل: ${total}</span><span class="pill p2">✓ محضرة: ${done} (${pct}%)</span><span class="pill p3">غير محضرة: ${total - done}</span>`;
     if (!total) { wrap.innerHTML = '<div class="empty">جاري استيراد الجدول المدرسي... (أو اضغط «تحديث الجدول»)</div>'; return; }
-    const dates = weekDates(weekOffset);
+    const dates = shownDates();
     wrap.innerHTML = WEEK_DAYS.map(d => {
       const cards = slots.filter(s => s.dayName === d.key).sort((a, b) => a.periodOrder - b.periodOrder).map(s => {
         const tag = s.studentsAttended ? (s.verified ? '✓ محضرة (مؤكدة)' : '✓ محضرة (تقديرية)') : (s.verified ? 'غير محضرة (مؤكدة)' : 'غير محضرة');
@@ -611,6 +735,9 @@
     } else if (m === 'latewait') {
       db.innerHTML = '<div class="msg"><span class="spin">⏳</span><br>انتظر قليلاً حتى يتم استيراد أو وضع السبب المناسب للتأخير...</div>';
       df.innerHTML = close;
+    } else if (m === 'diag') {
+      db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><div>${diagBtns.map((el, i) => `<button class="btn sm gray" style="margin:3px" data-a="pick" data-i="${i}">${esc(norm(label(el)))}</button>`).join('') || '<div class="msg">لا توجد أزرار ظاهرة.</div>'}</div>`;
+      df.innerHTML = '<button class="btn" data-a="submit">↻ إعادة المحاولة</button>' + close;
     } else if (m === 'late') {
       const f = lateField(findLateModal());
       const last = store.get(K.reason, '');
@@ -655,6 +782,7 @@
     else if (a === 'prev' || a === 'next') {
       weekOffset += a === 'next' ? 1 : -1;
       store.set(K.week, weekOffset);
+      slots = []; store.del(K.slots); render(true);
       clickWeekArrow(a);
     }
     else if (a === 'sync') {
@@ -686,6 +814,7 @@
     }
     else if (a === 'all') { students.forEach(s => (s.present = true)); showOverlay('ready'); }
     else if (a === 'submit') submit('');
+    else if (a === 'pick') submitPicked(+t.dataset.i);
     else if (a === 'late') {
       const v = ($('late') || {}).value;
       if (!v || !v.trim()) { toast('الرجاء إدخال سبب التأخير أولاً', 'warn'); return; }
@@ -702,9 +831,9 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.0</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.1</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.0</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.1</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
             <div class="nav"><button data-a="prev" title="الأسبوع السابق">→</button><span id="range">—</span><button data-a="next" title="الأسبوع التالي">←</button></div>
@@ -720,7 +849,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.0');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.1');
   }
 
   /* ───────────── التشغيل ───────────── */
@@ -732,7 +861,7 @@
       if (!mounted) return;
       syncMode();
       autoOpenSchedule();
-      if (isTimetable()) { alignWeek(); if (tick % 3 === 0 || !slots.length) scrapeSchedule(); }
+      if (isTimetable()) { store.set(K.url, location.href, 24 * 3600e3); alignWeek(); if (tick % 3 === 0 || !slots.length) scrapeSchedule(); }
       worker();
     } catch (e) { console.warn('[تحضير]', e); }
   }, 1000);
