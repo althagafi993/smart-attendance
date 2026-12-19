@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      55.4
-// @description  الإصدار 55.4: انتقال تلقائي للجدول المدرسي بعد اختيار المدرسة + استيراد لحظي لحالة الدرس والطلاب + أتمتة كاملة لصفحة ربط الدرس بالمحتوى (المسار التعليمي من معلومات الحصة + نوع الحصة درس + افتراضي غير متزامن + إنشاء جديد + التالي + الإثراء والحفظ).
+// @version      55.5
+// @description  الإصدار 55.5: بقاء صارم في وضع التصغير حتى ظهور أيقونة «الجدول المدرسي» بعد اختيار المدرسة + مطابقة دقيقة لزر «حفظ و إنهاء» النهائي (مع/بدون مسافة) في شاشة تعليمات المعلم وعدم إعلان النجاح إلا بعد ضغطه فعلياً.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,8 +17,8 @@
 (function () {
   'use strict';
 
-  if (window.__SA_55_4_LOADED__) return;
-  window.__SA_55_4_LOADED__ = true;
+  if (window.__SA_55_5_LOADED__) return;
+  window.__SA_55_5_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
   if (!IS_TOP) return;
@@ -55,6 +55,10 @@
   ];
 
   const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+
+  function compactArabic(str) {
+    return String(str || '').replace(/\s+/g, '').trim();
+  }
 
   function safeJsonParse(raw, fallback) {
     try {
@@ -181,16 +185,24 @@
     return null;
   }
 
-  function isSchoolSelectionOrLoginPage() {
-    const path = location.href.toLowerCase();
-    return path.includes('schoollist') || path.includes('selectschool') || path.includes('login');
+  // ✅ بحث عن أيقونة أو رابط «الجدول المدرسي» / «الجدول الدراسي»
+  function findScheduleIconOrLink() {
+    return Array.from(document.querySelectorAll('a, button')).find(el => {
+      if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
+      const t = compactArabic(getControlLabel(el));
+      return t.includes('الجدولالمدرسي') || t.includes('الجدولالدراسي');
+    }) || null;
   }
 
   function isTimetablePageActive() {
-    if (isSchoolSelectionOrLoginPage()) return false;
     const bodyTxt = document.body ? (document.body.innerText || '') : '';
     const daysFound = ['الأحد', 'الاحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'].filter(d => bodyTxt.includes(d)).length;
     return (daysFound >= 3) || location.href.toLowerCase().includes('/teacher/schedule');
+  }
+
+  // ✅ الأداة تبقى مصغّرة حتى ترى أيقونة الجدول الدراسي أو الجدول نفسه بعد اختيار المدرسة
+  function isTeacherDashboardReady() {
+    return Boolean(findScheduleIconOrLink()) || isTimetablePageActive();
   }
 
   function isLessonLinkPage() {
@@ -198,37 +210,46 @@
     return txt.includes('ربط الدرس بالمحتوى') || txt.includes('المسار التعليمي للحصة');
   }
 
-  const LIVE_SLOTS_KEY        = 'sa_v554_live_slots';
-  const WEEK_OFFSET_KEY       = 'sa_v554_week_offset';
-  const MANUAL_LOCK_KEY       = 'sa_v554_manual_lock';
-  const CURRENT_SLOT_ID_KEY   = 'sa_v554_current_slot_id';
-  const SLOT_PROGRESS_KEY     = 'sa_v554_slot_progress';
-  const AUTO_NAV_KEY          = 'sa_v554_did_auto_nav_sched';
+  function isFinalSaveStepPage() {
+    const txt = document.body ? (document.body.innerText || '') : '';
+    return txt.includes('تعليمات المعلم') || txt.includes('معاينة شاشة الطالب');
+  }
+
+  const LIVE_SLOTS_KEY        = 'sa_v555_live_slots';
+  const WEEK_OFFSET_KEY       = 'sa_v555_week_offset';
+  const MANUAL_LOCK_KEY       = 'sa_v555_manual_lock';
+  const CURRENT_SLOT_ID_KEY   = 'sa_v555_current_slot_id';
+  const SLOT_PROGRESS_KEY     = 'sa_v555_slot_progress';
+  const AUTO_NAV_KEY          = 'sa_v555_did_auto_nav_sched';
 
   const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
   let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
   let liveSlots = safeJsonParse(getStageState(LIVE_SLOTS_KEY), []);
   if (!Array.isArray(liveSlots)) liveSlots = [];
-  let activeTab = 'schedule';
   let lastScheduleRenderKey = '';
   let didAutoSyncWeekOnce = false;
   let isLessonAutomationBusy = false;
 
-  // ✅ بعد اختيار المدرسة مباشرة: ابحث لحظياً عن رابط «الجدول المدرسي» واضغطه تلقائياً
-  function autoOpenSchoolScheduleLink() {
-    if (isSchoolSelectionOrLoginPage() || isTimetablePageActive() || isLessonLinkPage()) return;
-    if (getStageState(AUTO_NAV_KEY) === '1') return;
+  function findBtn(keywords, rootDoc = document) {
+    const normKeys = keywords.map(compactArabic);
+    return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
+      if (el.closest && el.closest('#sa-v51-app')) return false;
+      const t = compactArabic(getControlLabel(el));
+      return normKeys.some(k => t === k || t.includes(k));
+    }) || null;
+  }
 
-    const schedLink = Array.from(document.querySelectorAll('a, button')).find(el => {
-      if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
-      const t = getControlLabel(el);
-      return t === 'الجدول المدرسي' || t === 'الجدول الدراسي' || t.includes('الجدول المدرسي') || t.includes('الجدول الدراسي');
-    });
-    if (schedLink) {
-      setStageState(AUTO_NAV_KEY, '1');
-      showToast('تم العثور على «الجدول المدرسي» — جاري الفتح...');
-      schedLink.click();
+  function findRadioByLabel(keywords, rootDoc = document) {
+    const normKeys = keywords.map(compactArabic);
+    const labels = Array.from(rootDoc.querySelectorAll('label'));
+    for (const lbl of labels) {
+      const txt = compactArabic(lbl.innerText || lbl.textContent || '');
+      if (normKeys.some(k => txt.includes(k))) {
+        const input = lbl.querySelector('input[type="radio"]') || (lbl.getAttribute('for') ? rootDoc.getElementById(lbl.getAttribute('for')) : null);
+        if (input) return { input, label: lbl };
+      }
     }
+    return null;
   }
 
   function setSlotProgress(slotId, step, total, label, isDone = false, isError = false, isWorking = false) {
@@ -242,7 +263,7 @@
         target.prepared = true;
         setStageState(LIVE_SLOTS_KEY, JSON.stringify(liveSlots));
       }
-      showToast('تم تحضير الحصة وحفظها بنجاح ✓');
+      showToast('تم الضغط على «حفظ و إنهاء» وإعداد الدرس بنجاح ✓');
     }
     renderScheduleDashboard(true);
   }
@@ -252,27 +273,25 @@
     return map[slotId] || null;
   }
 
-  function findRadioByLabel(keywords, rootDoc = document) {
-    const labels = Array.from(rootDoc.querySelectorAll('label'));
-    for (const lbl of labels) {
-      const txt = (lbl.innerText || lbl.textContent || '').trim();
-      if (keywords.some(k => txt.includes(k))) {
-        const input = lbl.querySelector('input[type="radio"]') || (lbl.getAttribute('for') ? rootDoc.getElementById(lbl.getAttribute('for')) : null);
-        if (input) return { input, label: lbl };
+  // ✅ أتمتة شاشة «تعليمات المعلم» النهائية وضغط «حفظ و إنهاء» فعلياً
+  async function handleFinalSaveAndFinishStep() {
+    if (isLessonAutomationBusy || !isFinalSaveStepPage()) return;
+    isLessonAutomationBusy = true;
+    const slotId = getStageState(CURRENT_SLOT_ID_KEY) || '';
+    try {
+      const saveFinishBtn = findBtn(['حفظ وإنهاء', 'حفظ و إنهاء']);
+      if (saveFinishBtn) {
+        if (slotId) setSlotProgress(slotId, 5, 5, 'ضغط «حفظ و إنهاء»', false, false, true);
+        await sleep(500);
+        saveFinishBtn.click();
+        await sleep(1000);
+        if (slotId) setSlotProgress(slotId, 5, 5, '✓ محضر', true, false, false);
       }
+    } finally {
+      isLessonAutomationBusy = false;
     }
-    return null;
   }
 
-  function findBtn(keywords, rootDoc = document) {
-    return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
-      if (el.closest && el.closest('#sa-v51-app')) return false;
-      const t = getControlLabel(el);
-      return keywords.some(k => t === k || t.includes(k));
-    }) || null;
-  }
-
-  // ✅ أتمتة كاملة لصفحة «ربط الدرس بالمحتوى» كما في لقطة الشاشة بالضبط
   async function automateLessonLinkPage() {
     if (isLessonAutomationBusy || !isLessonLinkPage()) return;
     isLessonAutomationBusy = true;
@@ -280,8 +299,6 @@
 
     try {
       const pageTxt = document.body ? (document.body.innerText || '') : '';
-
-      // 1. اختيار المسار التعليمي للحصة بالاعتماد على الصف الموجود في «معلومات الحصة»
       const gradeMatch = pageTxt.match(/((?:الأول|أول|الثاني|ثاني|الثالث|ثالث)\s*(?:ابتدائي|متوسط|ثانوي))/);
       const gradeHint = gradeMatch ? gradeMatch[1].replace(/^ال/, '') : '';
 
@@ -302,7 +319,6 @@
         }
       }
 
-      // 2. اختيار نوع الحصة: «درس»
       const lessonType = findRadioByLabel(['درس']);
       if (lessonType && !lessonType.input.checked) {
         lessonType.input.checked = true;
@@ -311,7 +327,6 @@
         await sleep(500);
       }
 
-      // 3. اختيار نمط التعليم: «افتراضي غير متزامن»
       const asyncMode = findRadioByLabel(['افتراضي غير متزامن', 'غير متزامن']);
       if (asyncMode && !asyncMode.input.checked) {
         if (slotId) setSlotProgress(slotId, 3, 5, 'افتراضي غير متزامن', false, false, true);
@@ -321,33 +336,33 @@
         await sleep(600);
       }
 
-      // 4. الضغط على «إنشاء جديد» إن ظهر
       const createNewBtn = findBtn(['إنشاء جديد', 'انشاء جديد']);
       if (createNewBtn) {
         createNewBtn.click();
-        await sleep(1000);
+        await sleep(900);
       }
 
-      // 5. الضغط على «التالي»
       const nextBtn = findBtn(['التالي']);
       if (nextBtn) {
-        if (slotId) setSlotProgress(slotId, 4, 5, 'الانتقال للإثراء والواجبات', false, false, true);
+        if (slotId) setSlotProgress(slotId, 4, 5, 'الانتقال لتعليمات المعلم', false, false, true);
         nextBtn.click();
-        await sleep(1800);
-      }
-
-      // 6. اختيار الإثراء والضغط على «حفظ وإنهاء»
-      const enrichBtn = findBtn(['اختر الإثراء', 'اختيار الإثراء', 'إضافة إثراء']);
-      if (enrichBtn) { enrichBtn.click(); await sleep(1000); }
-
-      const saveBtn = findBtn(['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ']);
-      if (saveBtn) {
-        saveBtn.click();
-        await sleep(1200);
-        if (slotId) setSlotProgress(slotId, 5, 5, '✓ محضرة', true, false, false);
+        await sleep(1400);
       }
     } finally {
       isLessonAutomationBusy = false;
+    }
+  }
+
+  function autoOpenSchoolScheduleLink() {
+    if (isTimetablePageActive() || isLessonLinkPage() || isFinalSaveStepPage()) return;
+    if (getStageState(AUTO_NAV_KEY) === '1') return;
+
+    const schedLink = findScheduleIconOrLink();
+    if (schedLink) {
+      setStageState(AUTO_NAV_KEY, '1');
+      applyUiMode('full');
+      showToast('تم فتح «الجدول المدرسي» تلقائياً...');
+      schedLink.click();
     }
   }
 
@@ -588,7 +603,8 @@
     injectResponsiveStyles();
     if (!document.body || document.getElementById('sa-v51-app')) return;
     const manualLock = getStageState(MANUAL_LOCK_KEY);
-    const startFull = manualLock ? (manualLock === 'full') : !isSchoolSelectionOrLoginPage();
+    // ✅ تبقى مصغّرة إجبارياً حتى تظهر أيقونة «الجدول الدراسي» أو الجدول نفسه بعد اختيار المدرسة
+    const startFull = manualLock ? (manualLock === 'full') : isTeacherDashboardReady();
 
     const app = document.createElement('div');
     app.id = 'sa-v51-app';
@@ -598,12 +614,12 @@
 
     app.innerHTML = `
       <div id="sa-v51-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.4</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.5</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.4</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.5</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
@@ -664,6 +680,9 @@
   setInterval(() => {
     try {
       buildAppUI();
+      if (isTeacherDashboardReady() && getStageState(MANUAL_LOCK_KEY) !== 'minimized') {
+        applyUiMode('full');
+      }
       autoOpenSchoolScheduleLink();
       if (isTimetablePageActive()) {
         autoAlignMadrasatiToTargetWeek();
@@ -672,6 +691,9 @@
       if (isLessonLinkPage()) {
         automateLessonLinkPage();
       }
+      if (isFinalSaveStepPage()) {
+        handleFinalSaveAndFinishStep();
+      }
     } catch (e) {}
-  }, 1000);
+  }, 900);
 })();
