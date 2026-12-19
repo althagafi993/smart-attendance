@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      55.5
-// @description  الإصدار 55.5: بقاء صارم في وضع التصغير حتى ظهور أيقونة «الجدول المدرسي» بعد اختيار المدرسة + مطابقة دقيقة لزر «حفظ و إنهاء» النهائي (مع/بدون مسافة) في شاشة تعليمات المعلم وعدم إعلان النجاح إلا بعد ضغطه فعلياً.
+// @version      55.6
+// @description  الإصدار 55.6: حل نهائي لتكرار «حفظ و إنهاء» + إضافة إثراء أو واجب واحد على الأقل تلقائياً من قسم «تكليفات الحصة» قبل الحفظ النهائي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,8 +17,8 @@
 (function () {
   'use strict';
 
-  if (window.__SA_55_5_LOADED__) return;
-  window.__SA_55_5_LOADED__ = true;
+  if (window.__SA_55_6_LOADED__) return;
+  window.__SA_55_6_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
   if (!IS_TOP) return;
@@ -55,10 +55,7 @@
   ];
 
   const sleep = (ms) => new Promise(res => setTimeout(res, ms));
-
-  function compactArabic(str) {
-    return String(str || '').replace(/\s+/g, '').trim();
-  }
+  const compactArabic = (str) => String(str || '').replace(/\s+/g, '').trim();
 
   function safeJsonParse(raw, fallback) {
     try {
@@ -185,7 +182,6 @@
     return null;
   }
 
-  // ✅ بحث عن أيقونة أو رابط «الجدول المدرسي» / «الجدول الدراسي»
   function findScheduleIconOrLink() {
     return Array.from(document.querySelectorAll('a, button')).find(el => {
       if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
@@ -200,7 +196,6 @@
     return (daysFound >= 3) || location.href.toLowerCase().includes('/teacher/schedule');
   }
 
-  // ✅ الأداة تبقى مصغّرة حتى ترى أيقونة الجدول الدراسي أو الجدول نفسه بعد اختيار المدرسة
   function isTeacherDashboardReady() {
     return Boolean(findScheduleIconOrLink()) || isTimetablePageActive();
   }
@@ -212,15 +207,20 @@
 
   function isFinalSaveStepPage() {
     const txt = document.body ? (document.body.innerText || '') : '';
-    return txt.includes('تعليمات المعلم') || txt.includes('معاينة شاشة الطالب');
+    return txt.includes('تكليفات الحصة') || txt.includes('تعليمات المعلم') || txt.includes('معاينة شاشة الطالب');
   }
 
-  const LIVE_SLOTS_KEY        = 'sa_v555_live_slots';
-  const WEEK_OFFSET_KEY       = 'sa_v555_week_offset';
-  const MANUAL_LOCK_KEY       = 'sa_v555_manual_lock';
-  const CURRENT_SLOT_ID_KEY   = 'sa_v555_current_slot_id';
-  const SLOT_PROGRESS_KEY     = 'sa_v555_slot_progress';
-  const AUTO_NAV_KEY          = 'sa_v555_did_auto_nav_sched';
+  function hasMissingTaskError() {
+    const txt = document.body ? (document.body.innerText || '') : '';
+    return txt.includes('يتعين عليك إضافة اثراء أو واجب') || txt.includes('لم يكتمل إعداد الدرس');
+  }
+
+  const LIVE_SLOTS_KEY        = 'sa_v556_live_slots';
+  const WEEK_OFFSET_KEY       = 'sa_v556_week_offset';
+  const MANUAL_LOCK_KEY       = 'sa_v556_manual_lock';
+  const CURRENT_SLOT_ID_KEY   = 'sa_v556_current_slot_id';
+  const SLOT_PROGRESS_KEY     = 'sa_v556_slot_progress';
+  const AUTO_NAV_KEY          = 'sa_v556_did_auto_nav_sched';
 
   const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
   let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
@@ -230,10 +230,15 @@
   let didAutoSyncWeekOnce = false;
   let isLessonAutomationBusy = false;
 
+  // ✅ أقفال لمنع التكرار اللانهائي لزر «حفظ و إنهاء»
+  let didTryAddingTask = false;
+  let didClickFinalSave = false;
+
   function findBtn(keywords, rootDoc = document) {
     const normKeys = keywords.map(compactArabic);
     return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
       if (el.closest && el.closest('#sa-v51-app')) return false;
+      if (!isElementVisible(el)) return false;
       const t = compactArabic(getControlLabel(el));
       return normKeys.some(k => t === k || t.includes(k));
     }) || null;
@@ -263,7 +268,7 @@
         target.prepared = true;
         setStageState(LIVE_SLOTS_KEY, JSON.stringify(liveSlots));
       }
-      showToast('تم الضغط على «حفظ و إنهاء» وإعداد الدرس بنجاح ✓');
+      showToast('تم إضافة التكليف والضغط على «حفظ و إنهاء» بنجاح ✓');
     }
     renderScheduleDashboard(true);
   }
@@ -273,19 +278,57 @@
     return map[slotId] || null;
   }
 
-  // ✅ أتمتة شاشة «تعليمات المعلم» النهائية وضغط «حفظ و إنهاء» فعلياً
-  async function handleFinalSaveAndFinishStep() {
-    if (isLessonAutomationBusy || !isFinalSaveStepPage()) return;
+  // ✅ إضافة أول إثراء أو واجب متاح من قسم «تكليفات الحصة» ثم الضغط على «حفظ و إنهاء» مرة واحدة فقط
+  async function handleFinalSaveStepWithRequiredTask() {
+    if (isLessonAutomationBusy || !isFinalSaveStepPage() || didClickFinalSave) return;
     isLessonAutomationBusy = true;
     const slotId = getStageState(CURRENT_SLOT_ID_KEY) || '';
+
     try {
+      const needsTask = (document.body?.innerText || '').includes('يتعين عليك إضافة إثراء أو واجب') || hasMissingTaskError();
+
+      if (needsTask && !didTryAddingTask) {
+        didTryAddingTask = true;
+        const addBtn = findBtn(['+ إضافة إثراء', 'إضافة إثراء', '+ إضافة واجب', 'إضافة واجب', '+ إضافة نشاط', 'إضافة نشاط']);
+        if (addBtn) {
+          if (slotId) setSlotProgress(slotId, 4, 5, 'إضافة إثراء/واجب تلقائياً', false, false, true);
+          showToast('جاري إضافة إثراء أو واجب تلقائياً...');
+          addBtn.click();
+          await sleep(1600);
+
+          // اختيار أول عنصر متاح داخل القائمة أو النافذة المنبثقة
+          const pickBtn = findBtn(['اختيار', 'اختر', 'إضافة', 'حفظ', 'تعيين']);
+          if (pickBtn) {
+            pickBtn.click();
+            await sleep(1400);
+          } else {
+            const firstCheck = Array.from(document.querySelectorAll('input[type="radio"], input[type="checkbox"]'))
+              .find(el => !el.closest('#sa-v51-app') && isElementVisible(el));
+            if (firstCheck) {
+              firstCheck.click();
+              await sleep(600);
+              const confirmBtn = findBtn(['حفظ', 'إضافة', 'اختيار', 'تأكيد']);
+              if (confirmBtn) { confirmBtn.click(); await sleep(1200); }
+            }
+          }
+        }
+      }
+
+      // الضغط مرة واحدة فقط على «حفظ و إنهاء»
       const saveFinishBtn = findBtn(['حفظ وإنهاء', 'حفظ و إنهاء']);
-      if (saveFinishBtn) {
+      if (saveFinishBtn && !didClickFinalSave) {
+        didClickFinalSave = true;
         if (slotId) setSlotProgress(slotId, 5, 5, 'ضغط «حفظ و إنهاء»', false, false, true);
         await sleep(500);
         saveFinishBtn.click();
-        await sleep(1000);
-        if (slotId) setSlotProgress(slotId, 5, 5, '✓ محضر', true, false, false);
+        await sleep(1400);
+
+        if (hasMissingTaskError()) {
+          if (slotId) setSlotProgress(slotId, 4, 5, 'أضف إثراء/واجب يدوياً ثم احفظ', false, true, false);
+          showToast('يرجى اختيار إثراء أو واجب ثم الضغط على «حفظ و إنهاء»', 'warn');
+        } else {
+          if (slotId) setSlotProgress(slotId, 5, 5, '✓ محضر', true, false, false);
+        }
       }
     } finally {
       isLessonAutomationBusy = false;
@@ -337,14 +380,11 @@
       }
 
       const createNewBtn = findBtn(['إنشاء جديد', 'انشاء جديد']);
-      if (createNewBtn) {
-        createNewBtn.click();
-        await sleep(900);
-      }
+      if (createNewBtn) { createNewBtn.click(); await sleep(900); }
 
       const nextBtn = findBtn(['التالي']);
       if (nextBtn) {
-        if (slotId) setSlotProgress(slotId, 4, 5, 'الانتقال لتعليمات المعلم', false, false, true);
+        if (slotId) setSlotProgress(slotId, 4, 5, 'الانتقال لتكليفات الحصة', false, false, true);
         nextBtn.click();
         await sleep(1400);
       }
@@ -603,7 +643,6 @@
     injectResponsiveStyles();
     if (!document.body || document.getElementById('sa-v51-app')) return;
     const manualLock = getStageState(MANUAL_LOCK_KEY);
-    // ✅ تبقى مصغّرة إجبارياً حتى تظهر أيقونة «الجدول الدراسي» أو الجدول نفسه بعد اختيار المدرسة
     const startFull = manualLock ? (manualLock === 'full') : isTeacherDashboardReady();
 
     const app = document.createElement('div');
@@ -614,12 +653,12 @@
 
     app.innerHTML = `
       <div id="sa-v51-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.5</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.6</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.5</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.6</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
@@ -654,10 +693,18 @@
         const list = scrapeLiveScheduleFromMadrasati();
         showToast(list.length > 0 ? `تم استيراد ${list.length} حصة بنجاح ✓` : 'افتح الجدول المدرسي أولاً', list.length > 0 ? 'success' : 'warn');
       }
-      else if (action === 'clear-progress') { setStageState(SLOT_PROGRESS_KEY, '{}'); renderScheduleDashboard(true); showToast('تم التصفير'); }
+      else if (action === 'clear-progress') {
+        setStageState(SLOT_PROGRESS_KEY, '{}');
+        didTryAddingTask = false;
+        didClickFinalSave = false;
+        renderScheduleDashboard(true);
+        showToast('تم التصفير');
+      }
       else if (action === 'prepare-slot') {
         const slot = liveSlots.find(s => s.id === target.getAttribute('data-slot-id'));
         if (!slot) return;
+        didTryAddingTask = false;
+        didClickFinalSave = false;
         setStageState(CURRENT_SLOT_ID_KEY, slot.id);
         const liveCell = findLiveCellForSlot(slot);
         if (liveCell) {
@@ -692,7 +739,7 @@
         automateLessonLinkPage();
       }
       if (isFinalSaveStepPage()) {
-        handleFinalSaveAndFinishStep();
+        handleFinalSaveStepWithRequiredTask();
       }
     } catch (e) {}
   }, 900);
