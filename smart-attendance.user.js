@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      63.3
+// @version      63.4
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
@@ -178,6 +178,8 @@
   let students = [];
   let currentSlot = null;
   let busy = false, aligned = false, mounted = false, mode = '', lastKey = '', tick = 0;
+  // مراحل الاعتماد: review (مراجعة) ← confirm (تأكيد) ← sending (إرسال). لا يُرسل شيء إلا بعد ضغطتين من المعلم
+  let stage = 'review', readyAt = 0, confirmAt = 0;
 
   const getPhase = () => store.get(K.phase);                       // { p, t }
   const setPhase = (p, ttl = 180e3) => p ? store.set(K.phase, { p, t: Date.now() }, ttl) : store.del(K.phase);
@@ -857,13 +859,25 @@
     } else if (m === 'latewait') {
       db.innerHTML = '<div class="msg"><span class="spin">⏳</span><br>انتظر قليلاً حتى يتم استيراد أو وضع السبب المناسب للتأخير...</div>';
       df.innerHTML = close;
+    } else if (m === 'confirm') {
+      const map = rowMap(); let pc = 0, ac = 0; const bad = [], absent = [];
+      students.forEach(st => {
+        const tr = map.get(compact(st.name)), cur = tr ? platformStatus(tr) : 'unknown', want = st.present ? 'present' : 'absent';
+        if (cur === want || (cur === 'none' && st.present)) { if (st.present) pc++; else { ac++; absent.push(st.name); } } else bad.push(st.name);
+      });
+      db.innerHTML = `<div style="margin-bottom:8px"><span class="pill p2">حاضر: ${pc}</span><span class="pill p3">غائب: ${ac}</span></div>`
+        + (absent.length ? `<div class="warn" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b">الغائبون: ${absent.map(esc).join('، ')}</div>` : '<div class="msg" style="padding:10px">لا يوجد غائبون — جميع الطلاب حاضرون.</div>')
+        + (bad.length ? `<div class="warn">⚠️ لم تتطابق حالة ${bad.length} طالب مع صفحة مدرستي (${bad.slice(0, 4).map(esc).join('، ')}) — ارجع للتعديل.</div>`
+                      : '<p style="font-size:12px;color:#065f46;font-weight:bold;margin:6px 0 0">✓ تمت مطابقة الحالات مع صفحة مدرستي. لم يُحفظ ولم يُرسل شيء بعد.</p>');
+      df.innerHTML = (bad.length ? '' : '<button class="btn" data-a="submit">② تأكيد وإرسال إلى مدرستي الآن</button>') + '<button class="btn gray" data-a="back">↩ تعديل</button>' + close;
+      stage = 'confirm'; confirmAt = Date.now();
     } else if (m === 'importfail') {
       const btns = collectButtons().map(el => norm(label(el))).slice(0, 14).join(' • ');
       db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><p style="font-size:12px;color:#475569;margin:0 0 6px">${esc(pageDiag())}</p><p style="font-size:11.5px;color:#475569;margin:0">الأزرار الظاهرة: ${esc(btns || '—')}</p>`;
       df.innerHTML = '<button class="btn" data-a="retry">↻ إعادة استيراد الطلاب</button>' + close;
     } else if (m === 'diag') {
       db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><div>${diagBtns.map((el, i) => `<button class="btn sm gray" style="margin:3px" data-a="pick" data-i="${i}">${esc(norm(label(el)))}</button>`).join('') || '<div class="msg">لا توجد أزرار ظاهرة.</div>'}</div>`;
-      df.innerHTML = '<button class="btn" data-a="submit">↻ إعادة المحاولة</button>' + close;
+      df.innerHTML = '<button class="btn" data-a="resubmit">↻ إعادة المحاولة</button>' + close;
     } else if (m === 'late') {
       const f = lateField(findLateModal());
       const last = store.get(K.reason, '');
@@ -883,10 +897,11 @@
     } else {
       const rows = students.map((s, i) => `<div class="st ${s.present ? '' : 'ab'}" data-a="toggle" data-i="${i}"><span class="chk">${s.present ? '✓' : '✕'}</span><span class="nm">${s.index}. ${esc(s.name)}</span><span class="tag">${s.present ? 'حاضر' : 'غائب'}</span></div>`).join('');
       db.innerHTML = students.length
-        ? `<div class="row" style="margin-bottom:8px"><div id="cnt"></div><button class="btn sm" data-a="all">تحديد الكل حاضر</button></div><div class="list">${rows}</div><p style="font-size:11.5px;color:#475569;margin:8px 0 0">اضغط على اسم الطالب الغائب لإزالة علامة الصح عنه.</p>`
+        ? `<div class="row" style="margin-bottom:8px"><div id="cnt"></div><button class="btn sm" data-a="all">تحديد الكل حاضر</button></div><div class="list">${rows}</div><p style="font-size:11.5px;color:#475569;margin:8px 0 0">اضغط على اسم الطالب الغائب لإزالة علامة الصح عنه. <b>لن يُحفظ أو يُرسل شيء في مدرستي قبل تأكيدك في الخطوة التالية.</b></p>`
         : '<div class="msg" style="color:#92400e">لم يتم العثور على قائمة طلاب في صفحة مدرستي.</div>';
-      df.innerHTML = (students.length ? '<button class="btn" data-a="submit">✓ تحضير الطلاب في منصة مدرستي الآن</button>' : '') + close;
+      df.innerHTML = (students.length ? '<button class="btn" data-a="apply">① مراجعة وتطبيق الحضور والغياب في مدرستي</button>' : '') + close;
       updateCount();
+      stage = 'review'; readyAt = Date.now();
     }
     ov.style.display = 'flex';
   }
@@ -896,6 +911,17 @@
     el.classList.toggle('ab', !s.present);
     el.querySelector('.chk').textContent = s.present ? '✓' : '✕';
     el.querySelector('.tag').textContent = s.present ? 'حاضر' : 'غائب';
+  }
+  async function applyStage() {
+    if (busy || stage !== 'review' || Date.now() - readyAt < 1200) return;
+    busy = true;
+    try {
+      showOverlay('loading', 'جاري تطبيق الحضور والغياب في صفحة مدرستي (بدون حفظ أو إرسال)...');
+      const ok = await applyStudents();
+      await sleep(300);
+      if (!ok) { showOverlay('ready'); return; }
+      showOverlay('confirm');
+    } finally { busy = false; }
   }
   async function toggleStudent(i) {
     const s = students[i];
@@ -943,6 +969,7 @@
     const t = e.target.closest('[data-a]');
     if (!t) return;
     const a = t.dataset.a;
+    if (['apply', 'submit', 'resubmit', 'late', 'pick'].includes(a) && !e.isTrusted) return; // لا إرسال إلا بنقرة المعلم الحقيقية
     if (a === 'expand') { lock.set('full'); applyMode('full'); }
     else if (a === 'min') { lock.set('minimized'); applyMode('minimized'); }
     else if (a === 'close') { probeLate = false; setPhase(null); closeOverlay(); }
@@ -958,6 +985,7 @@
       toast(n ? `تم استيراد ${n} حصة ✓` : 'افتح الجدول المدرسي أولاً', n ? 'success' : 'warn');
     }
     else if (a === 'attend') {
+      if ($('ov') && $('ov').style.display === 'flex') return;
       const s = slots.find(x => x.id === t.dataset.id);
       if (!s) return;
       currentSlot = s;
@@ -972,7 +1000,13 @@
     }
     else if (a === 'toggle') toggleStudent(+t.dataset.i);
     else if (a === 'all') setAllPresent();
-    else if (a === 'submit') submit('');
+    else if (a === 'apply') applyStage();
+    else if (a === 'back') showOverlay('ready');
+    else if (a === 'submit') {
+      if (stage !== 'confirm' || Date.now() - confirmAt < 1200) { toast('راجع الطلاب أولاً، ثم «مراجعة وتطبيق»، ثم «تأكيد وإرسال»', 'warn'); return; }
+      stage = 'sending'; submit('');
+    }
+    else if (a === 'resubmit') { stage = 'sending'; submit(''); }
     else if (a === 'pick') submitPicked(+t.dataset.i);
     else if (a === 'retry') { lastLoadHint = ''; retriedOpen = false; setPhase('loading_students'); showOverlay('loading', '3/3 — جاري إعادة استيراد الطلاب...'); }
     else if (a === 'late') {
@@ -991,9 +1025,9 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.3</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.4</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.3</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.4</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
             <div class="nav"><button data-a="prev" title="الأسبوع السابق">→</button><span id="range">—</span><button data-a="next" title="الأسبوع التالي">←</button></div>
@@ -1009,7 +1043,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.3');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.4');
   }
 
   /* ───────────── التشغيل ───────────── */
