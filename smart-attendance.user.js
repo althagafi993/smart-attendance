@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      55.1
-// @description  الإصدار 55.1: إصلاح اتجاه التاريخ (الأحد يميناً والخميس يساراً) وأسهم التنقل للخارج + انتظار ذكي لزر «حفظ وإنهاء» داخل iframe + معالجة الحصص التي لا تحتوي على href عبر النقر الحي على خلية مدرستي.
+// @version      55.2
+// @description  الإصدار 55.2: تصغير تلقائي قبل اختيار المدرسة وتكبير 98% بعدها + تحديد أقرب يوم دوام للتحضير (الجمعة/السبت يفتح الأحد القادم) ومزامنة فعلية مع جدول مدرستي + انتظار ذكي بين كل خطوة في التحضير.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,8 +17,8 @@
 (function () {
   'use strict';
 
-  if (window.__SA_55_1_LOADED__) return;
-  window.__SA_55_1_LOADED__ = true;
+  if (window.__SA_55_2_LOADED__) return;
+  window.__SA_55_2_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
   if (!IS_TOP) return;
@@ -86,6 +86,12 @@
     t.__hideTimer = setTimeout(() => { t.style.opacity = '0'; }, 3200);
   }
 
+  // ✅ حساب أقرب يوم دوام للتحضير: إذا كان اليوم جمعة (5) أو سبت (6) يفتح الأسبوع القادم تلقائياً
+  function getDefaultWeekOffsetForNextWorkday() {
+    const day = new Date().getDay(); // 0=الأحد .. 5=الجمعة, 6=السبت
+    return (day === 5 || day === 6) ? 1 : 0;
+  }
+
   function formatHijriDate(dateObj) {
     try {
       const formatter = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
@@ -125,7 +131,6 @@
     return `${parseInt(p[2], 10)}/${parseInt(p[1], 10)}`;
   }
 
-  // ✅ البداية (الأحد) يميناً والنهاية (الخميس) يساراً بنظام RTL
   function getWeekRangeLabel(weekOffset) {
     const dates = getWeekDatesMap(weekOffset);
     return `${dates['الأحد']}  ←  ${dates['الخميس']}`;
@@ -136,7 +141,7 @@
     const m = bodyTxt.match(/(14\d{2}\/\d{2}\/\d{2})\s*[-–—]\s*(14\d{2}\/\d{2}\/\d{2})/);
     if (m) {
       const [d1, d2] = [m[1], m[2]].sort();
-      return `${d1}  ←  ${d2}`;
+      return { rawStart: d1, rawEnd: d2, label: `${d1}  ←  ${d2}` };
     }
     return null;
   }
@@ -184,23 +189,30 @@
     return null;
   }
 
-  const LIVE_SLOTS_KEY        = 'sa_v551_live_slots';
-  const WEEK_OFFSET_KEY       = 'sa_v51_week_offset';
-  const MANUAL_LOCK_KEY       = 'sa_v51_manual_lock';
-  const CURRENT_SLOT_ID_KEY   = 'sa_v51_current_slot_id';
-  const SLOT_PROGRESS_KEY     = 'sa_v551_slot_progress';
+  // ✅ فحص ما إذا كان المعلم قد اختار المدرسة ودخل صفحة الجدول فعلاً
+  function isTimetablePageActive() {
+    const path = location.href.toLowerCase();
+    if (path.includes('schoollist') || path.includes('selectschool') || path.includes('login')) return false;
+    const bodyTxt = document.body ? (document.body.innerText || '') : '';
+    const daysFound = ['الأحد', 'الاحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'].filter(d => bodyTxt.includes(d)).length;
+    return (daysFound >= 3) || path.includes('/teacher/schedule') || path.includes('timetable');
+  }
+
+  const LIVE_SLOTS_KEY        = 'sa_v552_live_slots';
+  const WEEK_OFFSET_KEY       = 'sa_v552_week_offset';
+  const MANUAL_LOCK_KEY       = 'sa_v552_manual_lock';
+  const CURRENT_SLOT_ID_KEY   = 'sa_v552_current_slot_id';
+  const SLOT_PROGRESS_KEY     = 'sa_v552_slot_progress';
   const CURRICULUM_PLAN_KEY   = 'sa_v54_curriculum_plan';
 
-  let currentWeekOffset = Number(getStageState(WEEK_OFFSET_KEY) || '0');
+  const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
+  let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
   let liveSlots = safeJsonParse(getStageState(LIVE_SLOTS_KEY), []);
   if (!Array.isArray(liveSlots)) liveSlots = [];
   let activeStudentsList = [];
   let activeTab = 'schedule';
   let lastScheduleRenderKey = '';
-
-  function getManualUiState() {
-    return getStageState(MANUAL_LOCK_KEY) === 'minimized' ? 'minimized' : 'full';
-  }
+  let didAutoSyncWeekOnce = false;
 
   function setSlotProgress(slotId, step, total, label, isDone = false, isError = false) {
     const map = safeJsonParse(getStageState(SLOT_PROGRESS_KEY), {});
@@ -237,8 +249,8 @@
     }) || null;
   }
 
-  // ✅ انتظار ذكي حتى يظهر الزر المطلوب داخل الإطار الخفي
-  async function waitForButtonInDoc(getDocFn, keywords, timeoutMs = 8000) {
+  // ✅ انتظار ذكي مع مهلة كافية لظهور الأزرار بين كل خطوة وأخرى
+  async function waitForButtonInDoc(getDocFn, keywords, timeoutMs = 11000) {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
       const doc = getDocFn();
@@ -267,7 +279,8 @@
     const linkEl = cell.querySelector('a[href]');
     const rawHref = linkEl ? (linkEl.getAttribute('href') || '').trim() : '';
     const href = (rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript:')) ? linkEl.href : '';
-    return { prepared, studentsAttended, href };
+    const clickable = Boolean(href || cell.querySelector('button, [onclick], a'));
+    return { prepared, studentsAttended, href, canPrepare: clickable };
   }
 
   function findLiveCellForSlot(slot) {
@@ -302,6 +315,7 @@
   }
 
   function scrapeLiveScheduleFromMadrasati() {
+    if (!isTimetablePageActive()) return [];
     const daysKeywords = ['الأحد', 'الاحد', 'الإثنين', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس'];
     const extracted = [];
 
@@ -338,7 +352,8 @@
             sectionCode: gMatch ? gMatch[2].trim() : '—',
             prepared: status.prepared,
             studentsAttended: status.studentsAttended,
-            href: status.href
+            href: status.href,
+            canPrepare: status.canPrepare
           });
         });
       });
@@ -375,11 +390,26 @@
     if (target) {
       target.click();
       showToast(direction === 'prev' ? 'تم الانتقال للأسبوع السابق...' : 'تم الانتقال للأسبوع التالي...');
-      setTimeout(() => { scrapeLiveScheduleFromMadrasati(); renderScheduleDashboard(true); }, 1400);
+      setTimeout(() => { scrapeLiveScheduleFromMadrasati(); renderScheduleDashboard(true); }, 1500);
       return true;
     }
     showToast('لم يُعثر على زر تنقل الأسبوع في الصفحة الحالية', 'warn');
     return false;
+  }
+
+  // ✅ مزامنة تلقائية للأسبوع مع أقرب يوم دوام (الجمعة/السبت ← الأحد القادم) عند دخول الجدول
+  function autoAlignMadrasatiToTargetWeek() {
+    if (didAutoSyncWeekOnce || !isTimetablePageActive()) return;
+    const targetDates = getWeekDatesMap(currentWeekOffset);
+    const madrasatiDates = syncRealWeekDateFromMadrasati();
+    if (madrasatiDates && madrasatiDates.rawStart !== targetDates['الأحد']) {
+      didAutoSyncWeekOnce = true;
+      if (currentWeekOffset === 1) {
+        clickMadrasatiWeekArrow('next');
+      }
+    } else if (madrasatiDates) {
+      didAutoSyncWeekOnce = true;
+    }
   }
 
   function getOrCreateWorkerIframe() {
@@ -396,23 +426,23 @@
   async function runPreparationInHiddenIframe(slot) {
     if (!slot) return;
 
-    // ✅ خطوة احتياطية ذكية إذا لم يُوجد رابط href مباشر: انقر على الخلية الحية مباشرةً
+    // إذا لم يكن هناك href مباشر، نذهب لنفس الخلية الحية في الجدول
     if (!slot.href) {
       const liveCell = findLiveCellForSlot(slot);
       if (liveCell) {
-        setSlotProgress(slot.id, 1, 5, 'فتح الخلية الحية مباشرة...');
+        setSlotProgress(slot.id, 1, 5, 'فتح نفس الحصة من الجدول...');
         const clickEl = liveCell.querySelector('a, button, div[onclick], span[onclick], .fc-content') || liveCell;
         clickEl.click();
-        await sleep(900);
-        const setupBtn = findActionBtnByKeywords(['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس']);
+        await sleep(1000);
+        const setupBtn = await waitForButtonInDoc(() => document, ['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس'], 5000);
         if (setupBtn) {
-          setSlotProgress(slot.id, 2, 5, 'تم ضغط «إعداد الدرس»...');
+          setSlotProgress(slot.id, 2, 5, 'تم فتح «إعداد الدرس»...');
           setupBtn.click();
           return;
         }
       }
       setSlotProgress(slot.id, 0, 5, 'حدّث الجدول في نفس الأسبوع', false, true);
-      showToast('لم يُعثر على رابط أو خلية للحصة في الصفحة الحالية', 'error');
+      showToast('الحصة غير متاحة حالياً أو ليست في نفس الأسبوع', 'error');
       return;
     }
 
@@ -425,7 +455,7 @@
     setSlotProgress(slot.id, 1, 5, 'فتح الحصة في الخلفية...');
 
     const loaded = await new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(false), 12000);
+      const timer = setTimeout(() => resolve(false), 14000);
       frame.onload = () => { clearTimeout(timer); resolve(true); };
       frame.src = slot.href;
     });
@@ -435,12 +465,14 @@
       return;
     }
 
-    // 2/5: زر «إعداد الدرس» مع انتظار ذكي
-    setSlotProgress(slot.id, 2, 5, 'البحث عن إعداد الدرس...');
-    const setupBtn = await waitForButtonInDoc(getFrameDoc, ['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس'], 5000);
+    await sleep(1000);
+
+    // 2/5: زر «إعداد الدرس»
+    setSlotProgress(slot.id, 2, 5, 'انتظار زر إعداد الدرس...');
+    const setupBtn = await waitForButtonInDoc(getFrameDoc, ['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس'], 7000);
     if (setupBtn) {
       setupBtn.click();
-      await sleep(1800);
+      await sleep(2200);
     }
 
     // 3/5: القوائم المنسدلة (المسار والدرس)
@@ -455,35 +487,36 @@
             sel.value = opt.value;
             opt.selected = true;
             sel.dispatchEvent(new Event('change', { bubbles: true }));
-            await sleep(500);
+            await sleep(900);
           }
         }
       }
     }
 
     // 4/5: زر «التالي» ثم «اختر الإثراء»
-    setSlotProgress(slot.id, 4, 5, 'إكمال الخيارات والإثراء...');
-    const nextBtn = await waitForButtonInDoc(getFrameDoc, ['التالي'], 4500);
+    setSlotProgress(slot.id, 4, 5, 'انتظار التالي والإثراء...');
+    const nextBtn = await waitForButtonInDoc(getFrameDoc, ['التالي'], 6000);
     if (nextBtn) {
       nextBtn.click();
-      await sleep(1800);
+      await sleep(2400);
     }
 
-    const enrichBtn = await waitForButtonInDoc(getFrameDoc, ['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء'], 3500);
+    const enrichBtn = await waitForButtonInDoc(getFrameDoc, ['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء'], 5000);
     if (enrichBtn) {
       enrichBtn.click();
-      await sleep(900);
+      await sleep(1200);
     }
 
-    // 5/5: انتظار ذكي لزر الحفظ لمدة تصل إلى 8 ثوانٍ
+    // 5/5: انتظار ذكي لزر «حفظ وإنهاء» لمدة تصل إلى 11 ثانية
+    setSlotProgress(slot.id, 4, 5, 'انتظار زر الحفظ...');
     const saveBtn = await waitForButtonInDoc(
       getFrameDoc,
       ['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ التغييرات', 'اعتماد', 'حفظ'],
-      8000
+      11000
     );
     if (saveBtn) {
       saveBtn.click();
-      await sleep(1200);
+      await sleep(1600);
       setSlotProgress(slot.id, 5, 5, '✓ محضرة', true);
     } else {
       setSlotProgress(slot.id, 4, 5, 'تعذر إيجاد زر الحفظ', false, true);
@@ -618,7 +651,8 @@
     const topProgEl = document.getElementById('sa-top-week-progress');
     if (!columnsWrap || !stats) return;
 
-    const realWeekRange = syncRealWeekDateFromMadrasati() || getWeekRangeLabel(currentWeekOffset);
+    const realInfo = syncRealWeekDateFromMadrasati();
+    const realWeekRange = realInfo ? realInfo.label : getWeekRangeLabel(currentWeekOffset);
     const progSnapshot = getStageState(SLOT_PROGRESS_KEY) || '';
     const renderKey = `${realWeekRange}|${liveSlots.map(s => s.id + s.prepared + s.studentsAttended).join(',')}|${progSnapshot}`;
     if (!force && renderKey === lastScheduleRenderKey) return;
@@ -633,7 +667,7 @@
     stats.innerHTML = `<span style="background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:3px 9px;border-radius:99px;font-size:11px;font-weight:bold;">الكل: ${total}</span> <span style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:99px;font-size:11px;font-weight:bold;">محضرة: ${done} (${pctDone}%)</span> <span style="background:${C_RED_MAIN};color:${C_WHITE};padding:3px 9px;border-radius:99px;font-size:11px;font-weight:bold;">غير محضرة: ${total - done}</span>`;
 
     if (total === 0) {
-      columnsWrap.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:${C_GREEN_DARK};padding:24px;border:1.5px dashed ${C_GREEN_MAIN};border-radius:14px;background:${C_GREEN_SOFT};">افتح جدول الحصص في منصة مدرستي وسيتم سحبه تلقائياً، أو اضغط «🔄 سحب / تحديث».</div>`;
+      columnsWrap.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:${C_GREEN_DARK};padding:24px;border:1.5px dashed ${C_GREEN_MAIN};border-radius:14px;background:${C_GREEN_SOFT};">افتح جدول الحصص في منصة مدرستي وسيتم سحبه تلقائياً لأقرب أسبوع دوام، أو اضغط «🔄 سحب / تحديث».</div>`;
       return;
     }
 
@@ -714,7 +748,10 @@
   function buildAppUI() {
     injectResponsiveStyles();
     if (!document.body || document.getElementById('sa-v51-app')) return;
-    const startFull = (getManualUiState() === 'full');
+
+    // ✅ تبقى مصغّرة قبل اختيار المدرسة، وتفتح 98% تلقائياً بعد اختيار المدرسة ودخول الجدول
+    const manualLock = getStageState(MANUAL_LOCK_KEY);
+    const startFull = manualLock ? (manualLock === 'full') : isTimetablePageActive();
 
     const app = document.createElement('div');
     app.id = 'sa-v51-app';
@@ -724,12 +761,12 @@
 
     app.innerHTML = `
       <div id="sa-v51-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.1</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.2</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.1</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.2</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
@@ -740,7 +777,6 @@
           <button id="sa-tab-tools-btn" data-action="switch-tab" data-tab="tools" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12px;cursor:pointer;">🛠️ أدوات مدرستي</button>
         </div>
         <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:8px;padding:9px 12px;overflow-y:auto;flex:1;">
-          <!-- ✅ السهم الأيمن يتجه للخارج يميناً (السابق) والأيسر يتجه للخارج يساراً (التالي) والتاريخ RTL صحيح -->
           <div style="display:flex;justify-content:center;align-items:center;gap:14px;background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_BDR};border-radius:12px;padding:7px;direction:rtl;">
             <button data-action="nav-prev" title="الأسبوع السابق" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:9px;font-size:17px;font-weight:bold;cursor:pointer;">→</button>
             <div id="sa-period-range-text" style="font-weight:bold;font-size:13.5px;color:${C_GREEN_DARK};direction:rtl;">—</div>
@@ -848,7 +884,7 @@
           if (u) location.href = u;
         }
       } catch (err) {
-        console.error('[SmartAttendance 55.1]', err);
+        console.error('[SmartAttendance 55.2]', err);
         showToast('حدث خطأ غير متوقع', 'error');
       }
     });
@@ -860,7 +896,10 @@
   setInterval(() => {
     try {
       buildAppUI();
-      scrapeLiveScheduleFromMadrasati();
+      if (isTimetablePageActive()) {
+        autoAlignMadrasatiToTargetWeek();
+        scrapeLiveScheduleFromMadrasati();
+      }
     } catch (e) {}
   }, 1200);
 })();
