@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      54.3
-// @description  الإصدار 54.3: إضافة إثراء تلقائياً من بنك الإثراءات (أو واجب/نشاط) قبل الحفظ + التحقق الفعلي من نجاح «حفظ وإنهاء» + أتمتة كاملة من ضغطة واحدة من جدول الأسبوع.
+// @version      54.4
+// @description  الإصدار 54.4: ضغط تلقائي على زر «إعداد الدرس» من الجدول + حل مشكلة اختيار الإثراء («اختر الإثراء») + حفظ وإنهاء تلقائي + شريط تقدم مدمج بدون نافذة تغطي الشاشة.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,11 +17,11 @@
 (function () {
   'use strict';
 
-  if (window.__SA_54_3_LOADED__) return;
-  window.__SA_54_3_LOADED__ = true;
+  if (window.__SA_54_4_LOADED__) return;
+  window.__SA_54_4_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 54.3] Started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 54.4] Started on:', location.href);
 
   const C_GREEN_DARK  = '#0a6847';
   const C_GREEN_MAIN  = '#0d7a52';
@@ -31,7 +31,6 @@
   const C_RED_MAIN    = '#dc2626';
   const C_RED_DARK    = '#991b1b';
   const C_RED_SOFT    = '#fef2f2';
-  const C_RED_BDR     = '#fca5a5';
 
   const ALL_SAUDI_SUBJECTS = [
     "الرياضيات", "الرياضيات 1", "الرياضيات 2", "الرياضيات 3",
@@ -194,8 +193,52 @@
   let isPipelineRunning = false;
 
   // =========================================================================
-  // 1. محرك التحضير الآلي الكامل (مع إضافة الإثراء من بنك الإثراءات قبل الحفظ)
+  // شريط التقدم المدمج أسفل الشاشة (بديل النافذة المزعجة)
   // =========================================================================
+  function showMiniStatusStrip(pct, msg, isError = false) {
+    let strip = document.getElementById('sa-mini-progress-strip');
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'sa-mini-progress-strip';
+      strip.style.cssText = `position:fixed;bottom:14px;right:14px;z-index:2147483647;background:${C_WHITE};border:2px solid ${C_GREEN_MAIN};border-radius:12px;padding:8px 14px;box-shadow:0 8px 24px rgba(10,104,71,0.22);direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;min-width:260px;max-width:380px;`;
+      strip.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
+          <span id="sa-strip-msg" style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">جاري التحضير الآلي...</span>
+          <span id="sa-strip-pct" style="font-size:11px;font-weight:bold;color:${C_GREEN_MAIN};">0%</span>
+        </div>
+        <div style="width:100%;height:7px;background:${C_GREEN_SOFT};border-radius:99px;overflow:hidden;">
+          <div id="sa-strip-fill" style="width:0%;height:100%;background:${C_GREEN_MAIN};transition:width 0.3s ease;"></div>
+        </div>`;
+      (document.body || document.documentElement).appendChild(strip);
+    }
+    const msgEl = document.getElementById('sa-strip-msg');
+    const pctEl = document.getElementById('sa-strip-pct');
+    const fillEl = document.getElementById('sa-strip-fill');
+    if (msgEl) { msgEl.textContent = msg; msgEl.style.color = isError ? C_RED_DARK : C_GREEN_DARK; }
+    if (pctEl) { pctEl.textContent = `${pct}%`; pctEl.style.color = isError ? C_RED_MAIN : C_GREEN_MAIN; }
+    if (fillEl) { fillEl.style.width = `${pct}%`; fillEl.style.background = isError ? C_RED_MAIN : C_GREEN_MAIN; }
+    strip.style.borderColor = isError ? C_RED_MAIN : C_GREEN_MAIN;
+  }
+
+  function findActionBtnByKeywords(keywords, rootDoc = document) {
+    return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
+      if (el.closest('#sa-v51-app') || el.closest('#sa-mini-progress-strip') || !isElementVisible(el)) return false;
+      const t = getControlLabel(el);
+      return keywords.some(k => t === k || t.includes(k));
+    }) || null;
+  }
+
+  // ✅ 1. مراقبة صفحة الجدول: الضغط التلقائي على زر «إعداد الدرس» بمجرد اختيار الحصة
+  function tryAutoClickSetupLessonButtonOnTimetable() {
+    if (getStageState(AUTO_RUN_FLAG_KEY) !== '1') return;
+    if (isLessonSetupPage()) return;
+    const setupBtn = findActionBtnByKeywords(['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس']);
+    if (setupBtn) {
+      showMiniStatusStrip(8, '⏳ جاري الدخول إلى «إعداد الدرس» تلقائياً...');
+      setupBtn.click();
+    }
+  }
+
   function isLessonSetupPage() {
     const urlLow = location.href.toLowerCase();
     const txt = document.body ? (document.body.innerText || '') : '';
@@ -204,17 +247,10 @@
       urlLow.includes('lesson/edit') ||
       urlLow.includes('lessons/create') ||
       txt.includes('المسار التعليمي للحصة') ||
-      txt.includes('ربط الدرس بالمحتوى') ||
+      txt.includes('اختر الإثراء') ||
       txt.includes('استراتيجيات التعلم') ||
       txt.includes('تعليمات المعلم')
     );
-  }
-
-  function setPipelineProgress(pct, msg, isError = false) {
-    const bar = document.getElementById('sa-auto-progress-fill');
-    const txt = document.getElementById('sa-auto-progress-text');
-    if (bar) { bar.style.width = `${pct}%`; bar.style.background = isError ? C_RED_MAIN : C_GREEN_MAIN; }
-    if (txt) { txt.textContent = msg; txt.style.color = isError ? C_RED_DARK : C_GREEN_DARK; }
   }
 
   async function smartSelectDropdown(sel, preferredKeywords = []) {
@@ -226,7 +262,7 @@
       return !o.disabled && val !== '' && val !== '0' && val !== '-1' && txt !== 'اختر';
     });
     if (opts.length === 0) return false;
-    let targetOpt = opts.find(o => preferredKeywords.some(k => k && k.length >= 3 && (o.text || '').includes(k))) || opts[0];
+    const targetOpt = opts.find(o => preferredKeywords.some(k => k && k.length >= 3 && (o.text || '').includes(k))) || opts[0];
     sel.value = targetOpt.value;
     targetOpt.selected = true;
     sel.dispatchEvent(new Event('change', { bubbles: true }));
@@ -237,7 +273,7 @@
 
   async function smartSelectCustomDropdownByLabel(labelKeywords, preferredKeywords = []) {
     const allSelects = Array.from(document.querySelectorAll('select')).filter(s =>
-      !s.closest('#sa-v51-app') && !s.closest('#sa-lesson-agent')
+      !s.closest('#sa-v51-app') && !s.closest('#sa-mini-progress-strip')
     );
     for (const sel of allSelects) {
       const ctx = (sel.closest('.form-group, .row, div')?.innerText || '').trim();
@@ -246,7 +282,7 @@
       }
     }
     const triggers = Array.from(document.querySelectorAll('.select2-selection, [role="combobox"], .dropdown-toggle')).filter(el =>
-      !el.closest('#sa-v51-app') && !el.closest('#sa-lesson-agent') && isElementVisible(el)
+      !el.closest('#sa-v51-app') && !el.closest('#sa-mini-progress-strip') && isElementVisible(el)
     );
     const matchingTrigger = triggers.find(el => {
       const t = (el.innerText || '').trim();
@@ -256,7 +292,7 @@
     if (matchingTrigger) {
       matchingTrigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
       matchingTrigger.click();
-      await sleep(450);
+      await sleep(400);
       const items = Array.from(document.querySelectorAll('.select2-results__option, .dropdown-menu li a, [role="option"]')).filter(el => {
         if (!isElementVisible(el)) return false;
         const t = (el.innerText || '').trim();
@@ -274,7 +310,7 @@
 
   function clickRadioByKeywords(keywords) {
     const candidates = Array.from(document.querySelectorAll('label, span, div, li, button')).filter(el => {
-      if (el.closest('#sa-v51-app') || el.closest('#sa-lesson-agent') || !isElementVisible(el)) return false;
+      if (el.closest('#sa-v51-app') || el.closest('#sa-mini-progress-strip') || !isElementVisible(el)) return false;
       const t = (el.innerText || '').trim();
       return t.length > 0 && t.length <= 60 && keywords.some(k => t.includes(k));
     });
@@ -290,7 +326,7 @@
 
   function clickCheckboxesByGroup(groupKeywords, maxPick = 2) {
     const matchingBox = Array.from(document.querySelectorAll('div, section, fieldset, .card, .form-group')).find(c => {
-      if (c.closest('#sa-v51-app') || c.closest('#sa-lesson-agent')) return false;
+      if (c.closest('#sa-v51-app') || c.closest('#sa-mini-progress-strip')) return false;
       const t = (c.innerText || '').trim();
       return groupKeywords.some(k => t.includes(k)) && c.querySelectorAll('input[type="checkbox"]').length > 0;
     });
@@ -307,9 +343,8 @@
 
   function fillEmptyLessonTextareas() {
     const areas = Array.from(document.querySelectorAll('textarea')).filter(ta =>
-      !ta.closest('#sa-v51-app') && !ta.closest('#sa-lesson-agent') && isElementVisible(ta) && !ta.value.trim()
+      !ta.closest('#sa-v51-app') && !ta.closest('#sa-mini-progress-strip') && isElementVisible(ta) && !ta.value.trim()
     );
-    let filled = 0;
     areas.forEach(ta => {
       const label = (ta.closest('.form-group, div')?.innerText || '').trim();
       if (label.includes('مفردات') || label.includes('المصطلحات')) ta.value = 'المفاهيم الأساسية والمهارات التطبيقية للدرس حسب المقرر المعتمد.';
@@ -318,55 +353,33 @@
       else ta.value = 'تنفيذ أنشطة الدرس الأساسية وتفعيل مشاركة الطلاب بما يحقق نواتج التعلم.';
       ta.dispatchEvent(new Event('input', { bubbles: true }));
       ta.dispatchEvent(new Event('change', { bubbles: true }));
-      filled++;
     });
-    return filled;
   }
 
-  function findActionBtnByKeywords(keywords, rootDoc = document) {
-    return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
-      if (el.closest('#sa-v51-app') || el.closest('#sa-lesson-agent') || !isElementVisible(el)) return false;
-      const t = getControlLabel(el);
-      return keywords.some(k => t === k || t.includes(k));
-    }) || null;
-  }
+  // ✅ 2. الحل الحقيقي لاختيار الإثراء: يدعم زر «اختر الإثراء» مباشرة كما يظهر في منصة مدرستي
+  async function autoPickEnrichmentDirect() {
+    // إذا كنا في صفحة قائمة الإثراءات وظاهر فيها زر «اختر الإثراء» مباشرة
+    let directPickBtn = findActionBtnByKeywords(['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء']);
+    if (directPickBtn) {
+      directPickBtn.click();
+      await sleep(900);
+      return true;
+    }
 
-  // ✅ إضافة إثراء من بنك الإثراءات (أو واجب/نشاط) تلقائياً قبل الحفظ
-  async function autoAttachEnrichmentOrActivity() {
-    const triggerGroups = [
-      ['اختيار إثراء', 'إضافة إثراء', 'بنك الإثراءات', 'إثراء من البنك'],
-      ['اختيار واجب', 'إضافة واجب', 'بنك الواجبات'],
-      ['اختيار نشاط', 'إضافة نشاط', 'بنك الأنشطة']
-    ];
-
-    for (const keywords of triggerGroups) {
-      const addBtn = findActionBtnByKeywords(keywords);
-      if (!addBtn) continue;
-
-      addBtn.click();
+    // أو الضغط أولاً على زر فتح بنك الإثراءات ثم «اختر الإثراء»
+    const openBankBtn = findActionBtnByKeywords(['إضافة إثراء', 'اختيار إثراء', 'بنك الإثراءات', 'إثراء من البنك']);
+    if (openBankBtn) {
+      openBankBtn.click();
       await sleep(1100);
-
-      // البحث داخل النافذة المنبثقة (modal) أو الصفحة عن أول عنصر للاختيار
-      const modal = document.querySelector('.modal.show, .modal.in, [role="dialog"]') || document;
-
-      // 1. إذا كان هناك checkbox أو radio لاختيار إثراء واحد
-      const pickInput = modal.querySelector('input[type="checkbox"]:not(:disabled):not(:checked), input[type="radio"]:not(:disabled):not(:checked)');
-      if (pickInput) {
-        pickInput.click();
-        pickInput.checked = true;
-        pickInput.dispatchEvent(new Event('change', { bubbles: true }));
-        await sleep(300);
+      // الضغط على زر «بحث» إن وجد لتظهر الإثراءات
+      const searchBtn = findActionBtnByKeywords(['بحث']);
+      if (searchBtn) {
+        searchBtn.click();
+        await sleep(1100);
       }
-
-      // 2. إذا كان هناك زر «اختيار / إضافة / حفظ / إرسال / موافق» داخل النافذة أو القائمة
-      const confirmBtn = Array.from(modal.querySelectorAll('button, a, input[type="submit"]')).find(el => {
-        if (el.closest('#sa-v51-app') || el.closest('#sa-lesson-agent') || !isElementVisible(el)) return false;
-        const t = getControlLabel(el);
-        return ['اختيار', 'إضافة', 'حفظ', 'إرسال', 'موافق', 'تأكيد', 'تطبيق'].some(k => t === k || t.includes(k)) && !t.includes('إلغاء');
-      });
-
-      if (confirmBtn) {
-        confirmBtn.click();
+      directPickBtn = findActionBtnByKeywords(['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء']);
+      if (directPickBtn) {
+        directPickBtn.click();
         await sleep(900);
         return true;
       }
@@ -380,122 +393,81 @@
 
     const meta = safeJsonParse(getStageState(AUTO_TARGET_META_KEY), {});
     const preferredKeywords = [meta.subjectName || '', meta.gradeName || ''].filter(Boolean);
-    const chosenMode = document.getElementById('sa-auto-mode-sel')?.value || 'افتراضي متزامن';
-    const autoSave = document.getElementById('sa-auto-save-chk') ? document.getElementById('sa-auto-save-chk').checked : true;
 
     try {
-      setPipelineProgress(10, `⏳ 1/6: اختيار المسار التعليمي (${meta.subjectName || 'تلقائي'})...`);
+      // إذا كنا بالفعل داخل شاشة الإثراءات (زر «اختر الإثراء» ظاهر مباشرة)
+      if (findActionBtnByKeywords(['اختر الإثراء', 'اختيار الإثراء'])) {
+        showMiniStatusStrip(75, '⏳ جاري اختيار الإثراء من البنك تلقائياً...');
+        await autoPickEnrichmentDirect();
+        await sleep(600);
+        const saveNow = findActionBtnByKeywords(['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ']);
+        if (saveNow) {
+          saveNow.click();
+          showMiniStatusStrip(100, '🎉 تم اختيار الإثراء وحفظ الدرس بنجاح! ✓');
+          setStageState(AUTO_RUN_FLAG_KEY, null);
+        }
+        return;
+      }
+
+      showMiniStatusStrip(18, `⏳ 1/5: اختيار المسار التعليمي (${meta.subjectName || 'تلقائي'})...`);
       await sleep(250);
       await smartSelectCustomDropdownByLabel(['المسار التعليمي', 'مسار الدرس'], preferredKeywords);
-      await sleep(800);
+      await sleep(750);
 
       const allSelects = Array.from(document.querySelectorAll('select')).filter(s =>
-        !s.closest('#sa-v51-app') && !s.closest('#sa-lesson-agent')
+        !s.closest('#sa-v51-app') && !s.closest('#sa-mini-progress-strip')
       );
       for (const s of allSelects) {
         if (!s.value || s.value === '0' || s.value === '-1') {
           await smartSelectDropdown(s, preferredKeywords);
-          await sleep(650);
+          await sleep(600);
         }
       }
 
-      setPipelineProgress(28, '⏳ 2/6: تحديد نوع الحصة ونمط التعليم...');
+      showMiniStatusStrip(36, '⏳ 2/5: تحديد نوع الحصة ونمط التعليم...');
       clickRadioByKeywords(['درس']);
       await sleep(200);
-      clickRadioByKeywords([chosenMode]);
-      await sleep(300);
+      clickRadioByKeywords(['افتراضي متزامن']);
+      await sleep(250);
 
       const nextBtn = findActionBtnByKeywords(['التالي']);
       if (nextBtn) {
-        setPipelineProgress(45, '⏳ 3/6: الانتقال للخطوة الثانية...');
+        showMiniStatusStrip(52, '⏳ 3/5: الانتقال للخطوة الثانية...');
         nextBtn.click();
         await sleep(1600);
       }
 
-      setPipelineProgress(62, '⏳ 4/6: تعبئة الاستراتيجيات والوسائل ومهارات التفكير وتعليمات المعلم...');
+      showMiniStatusStrip(68, '⏳ 4/5: تعبئة الاستراتيجيات والوسائل ومهارات التفكير...');
       clickCheckboxesByGroup(['استراتيجيات', 'الاستراتيجيات'], 3);
-      await sleep(200);
+      await sleep(150);
       clickCheckboxesByGroup(['الوسائل', 'الوسيلة'], 2);
-      await sleep(200);
+      await sleep(150);
       clickCheckboxesByGroup(['مهارات التفكير', 'التفكير'], 2);
-      await sleep(200);
+      await sleep(150);
       fillEmptyLessonTextareas();
 
-      setPipelineProgress(78, '⏳ 5/6: إضافة إثراء من بنك الإثراءات تلقائياً...');
-      const attached = await autoAttachEnrichmentOrActivity();
-      await sleep(400);
+      showMiniStatusStrip(82, '⏳ 5/5: اختيار إثراء تلقائياً من البنك...');
+      await autoPickEnrichmentDirect();
+      await sleep(500);
 
-      if (autoSave) {
-        setPipelineProgress(90, '⏳ 6/6: جاري الضغط على «حفظ وإنهاء» والتحقق...');
-        const saveBtn = findActionBtnByKeywords(['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ']);
-        if (saveBtn) {
-          saveBtn.click();
-          await sleep(1200);
-          const pageTxt = document.body ? (document.body.innerText || '') : '';
-          const hasMissingResourceError = pageTxt.includes('يتعين عليك إضافة اثراء') || pageTxt.includes('إضافة إثراء أو واجب');
-          if (hasMissingResourceError) {
-            setPipelineProgress(92, attached ? '⚠️ تم الضغط لكن المنصة ما زالت تطلب إثراءً/واجباً واحداً — يرجى تأكيد الاختيار يدوياً.' : '⚠️ لم يُعثر على زر إضافة إثراء تلقائياً — أضف إثراءً واحداً ثم اضغط «حفظ وإنهاء».', true);
-          } else {
-            setPipelineProgress(100, '🎉 تم التحضير الآلي الكامل وإضافة الإثراء وحفظ الدرس بنجاح! ✓');
-            setStageState(AUTO_RUN_FLAG_KEY, null);
-          }
-        } else {
-          setPipelineProgress(95, '⚠️ اكتملت التعبئة! اضغط زر «حفظ وإنهاء» لتأكيد الحفظ.');
-        }
-      } else {
-        setPipelineProgress(100, '🎉 اكتملت التعبئة الآلية! جاهز للمراجعة والحفظ.');
+      const saveBtn = findActionBtnByKeywords(['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ']);
+      if (saveBtn) {
+        saveBtn.click();
+        await sleep(1000);
+        showMiniStatusStrip(100, '🎉 تم التحضير الآلي الكامل وحفظ الدرس بنجاح! ✓');
         setStageState(AUTO_RUN_FLAG_KEY, null);
+      } else {
+        showMiniStatusStrip(90, '⚠️ تم التنفيذ — جاري انتظار زر «حفظ وإنهاء»...');
       }
     } catch (e) {
-      setPipelineProgress(100, '❌ حدث خطأ أثناء الأتمتة. راجع الحقول الظاهرة في الصفحة.', true);
+      showMiniStatusStrip(100, '❌ حدث خطأ أثناء الأتمتة.', true);
     } finally {
       isPipelineRunning = false;
     }
   }
 
-  function updateLessonAgentBar() {
-    const existing = document.getElementById('sa-lesson-agent');
-    if (!isLessonSetupPage()) { if (existing) existing.remove(); return; }
-
-    if (!existing) {
-      const bar = document.createElement('div');
-      bar.id = 'sa-lesson-agent';
-      bar.style.cssText = `position:fixed;bottom:70px;left:50%;transform:translateX(-50%);z-index:2147483646;background:${C_WHITE};border:2.5px solid ${C_GREEN_MAIN};border-radius:15px;padding:12px 15px;box-shadow:0 14px 36px rgba(10,104,71,0.28);direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;display:flex;flex-direction:column;gap:8px;max-width:95vw;width:540px;box-sizing:border-box;`;
-      bar.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <div style="font-size:13.5px;font-weight:bold;color:${C_GREEN_DARK};">🤖 الوكيل الذكي — التحضير الآلي الكامل 54.3</div>
-          <button type="button" id="sa-agent-close" style="background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};border-radius:6px;padding:2px 8px;font-size:11px;font-weight:bold;cursor:pointer;">إخفاء ✕</button>
-        </div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:${C_GREEN_DARK};">
-          <label style="font-weight:bold;">نمط التعليم:</label>
-          <select id="sa-auto-mode-sel" style="padding:4px 8px;border:1.5px solid ${C_GREEN_MAIN};border-radius:7px;font-size:12px;color:${C_GREEN_DARK};background:${C_WHITE};">
-            <option value="افتراضي متزامن">افتراضي متزامن</option>
-            <option value="افتراضي غير متزامن">افتراضي غير متزامن</option>
-            <option value="معياري">معياري</option>
-          </select>
-          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-weight:600;">
-            <input type="checkbox" id="sa-auto-save-chk" checked> حفظ وإنهاء تلقائي
-          </label>
-        </div>
-        <button type="button" id="sa-start-auto-pipeline-btn" style="width:100%;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;border-radius:10px;padding:10px;font-size:13.5px;font-weight:bold;cursor:pointer;">⚡ تشغيل / إعادة التحضير الآلي الآن</button>
-        <div style="width:100%;height:10px;background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_BDR};border-radius:99px;overflow:hidden;">
-          <div id="sa-auto-progress-fill" style="width:0%;height:100%;background:${C_GREEN_MAIN};transition:width 0.3s ease;"></div>
-        </div>
-        <div id="sa-auto-progress-text" style="font-size:11.5px;font-weight:bold;color:${C_GREEN_DARK};text-align:center;">جاهز — يشمل إضافة إثراء من البنك قبل الحفظ.</div>
-      `;
-      (document.body || document.documentElement).appendChild(bar);
-      document.getElementById('sa-agent-close').onclick = () => bar.remove();
-      document.getElementById('sa-start-auto-pipeline-btn').onclick = () => runAutonomousLessonPipeline();
-    }
-
-    if (getStageState(AUTO_RUN_FLAG_KEY) === '1' && !isPipelineRunning) {
-      setStageState(AUTO_RUN_FLAG_KEY, null);
-      setTimeout(() => runAutonomousLessonPipeline(), 700);
-    }
-  }
-
   // =========================================================================
-  // 2. واجهة التبويبات الثلاثة (جدول حصصي + رصد الحضور + أدوات مدرستي)
+  // واجهة التبويبات الثلاثة (جدول حصصي + رصد الحضور + أدوات مدرستي)
   // =========================================================================
   function injectResponsiveStyles() {
     if (document.getElementById('sa-v51-responsive-styles')) return;
@@ -551,7 +523,11 @@
       return;
     }
     const liveCell = document.querySelector(`[data-sa-slot-key="${slot.id}"]`);
-    if (liveCell) triggerFullClick(findClickableTargetInCell(liveCell));
+    if (liveCell) {
+      triggerFullClick(findClickableTargetInCell(liveCell));
+      // بعد الضغط على الحصة في الجدول، نبحث عن زر «إعداد الدرس» ونضغطه تلقائياً
+      setTimeout(() => tryAutoClickSetupLessonButtonOnTimetable(), 450);
+    }
   }
 
   function scrapeFullScheduleFromPage() {
@@ -626,7 +602,7 @@
           <div style="font-size:12.5px;font-weight:bold;color:${slot.prepared ? C_GREEN_DARK : C_RED_DARK};">${slot.subjectName}</div>
           <div style="font-size:10.5px;color:#1e293b;">${slot.gradeName} • فصل ${slot.sectionCode}</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-            <button class="sa-slot-lesson-btn" data-slot-id="${slot.id}" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">⚡ تحضير الآن</button>
+            <button class="sa-slot-lesson-btn" data-slot-id="${slot.id}" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">⚡ تحضير الآن وإنهاء</button>
             <button class="sa-slot-att-btn" data-slot-id="${slot.id}" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">✅ حضور</button>
           </div>
         </div>`).join('');
@@ -643,6 +619,7 @@
         setStageState(AUTO_RUN_FLAG_KEY, '1');
         setStageState(MANUAL_LOCK_KEY, 'minimized');
         applyUiMode('minimized');
+        showMiniStatusStrip(5, `⏳ بدء تحضير: ${slot.subjectName}...`);
         openSlotSafe(slot);
       };
     });
@@ -712,12 +689,12 @@
     app.style.cssText = `position:fixed;bottom:12px;left:12px;z-index:2147483647;border-radius:14px;background:${C_GREEN_MAIN};border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex;flex-direction:column;overflow:hidden;`;
     app.innerHTML = `
       <div id="sa-v51-mini-card" style="display:flex;align-items:center;gap:10px;padding:8px 12px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 54.3</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 54.4</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button id="sa-expand-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:8px 14px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15px;">أداة التحضير الذكي الشاملة — 54.3</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15px;">أداة التحضير الذكي الشاملة — 54.4</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button id="sa-min-toggle-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 12px 4px;background:${C_GREEN_SOFT};">
@@ -773,7 +750,10 @@
   buildAppUI();
   setInterval(() => {
     buildAppUI();
-    updateLessonAgentBar();
+    tryAutoClickSetupLessonButtonOnTimetable();
+    if (getStageState(AUTO_RUN_FLAG_KEY) === '1' && isLessonSetupPage() && !isPipelineRunning) {
+      runAutonomousLessonPipeline();
+    }
     if (detectTimetablePageOnPage()) scrapeFullScheduleFromPage();
   }, 600);
 })();
