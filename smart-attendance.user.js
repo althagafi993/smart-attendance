@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      56.4
-// @description  الإصدار 56.4: مخصص بالكامل لتحضير الطلاب فقط — ظهور مضمون 100%، تصغير قبل اختيار المدرسة، فتح تلقائي للجدول، وتنقل فعلي بين الأسابيع.
+// @version      56.5
+// @description  الإصدار 56.5: إصلاح جذري للظهور الفوري داخل منصة مدرستي — مخصص بالكامل لتحضير الطلاب فقط مع شارة خضراء مميزة للحصص المحضرة.
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
 // @match        *://madrasati.sa/*
+// @match        *://schools.madrasati.sa/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -15,7 +16,7 @@
 
   if (window.top !== window.self) return;
 
-  const APP_ID = 'sa-v564-app';
+  const APP_ID = 'sa-v565-app';
 
   const C_GREEN_DARK  = '#065f46';
   const C_GREEN_MAIN  = '#059669';
@@ -62,11 +63,11 @@
   function showToast(msg, type = 'success') {
     const parent = document.body || document.documentElement;
     if (!parent) return;
-    let t = document.getElementById('sa-att-toast');
+    let t = document.getElementById('sa-v565-toast');
     if (!t) {
       t = document.createElement('div');
-      t.id = 'sa-att-toast';
-      t.style.cssText = `position:fixed!important;bottom:22px;left:50%;transform:translateX(-50%);z-index:2147483647!important;padding:10px 20px;border-radius:99px;font-family:Segoe UI,Tahoma,sans-serif;font-size:13px;font-weight:bold;color:${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.3);direction:rtl;transition:opacity 0.25s ease;pointer-events:none;`;
+      t.id = 'sa-v565-toast';
+      t.style.cssText = `position:fixed!important;bottom:22px!important;left:50%!important;transform:translateX(-50%)!important;z-index:2147483647!important;padding:10px 20px!important;border-radius:99px!important;font-family:Segoe UI,Tahoma,sans-serif!important;font-size:13px!important;font-weight:bold!important;color:${C_WHITE}!important;box-shadow:0 8px 24px rgba(0,0,0,0.3)!important;direction:rtl!important;transition:opacity 0.25s ease!important;pointer-events:none!important;`;
       parent.appendChild(t);
     }
     t.style.background = type === 'warn' ? C_AMBER_MAIN : (type === 'error' ? '#dc2626' : C_GREEN_DARK);
@@ -216,12 +217,12 @@
     }) || null;
   }
 
-  const LIVE_SLOTS_KEY      = 'sa_v564_live_slots';
-  const WEEK_OFFSET_KEY     = 'sa_v564_week_offset';
-  const MANUAL_LOCK_KEY     = 'sa_v564_manual_lock';
-  const CURRENT_SLOT_ID_KEY = 'sa_v564_current_slot_id';
-  const AUTO_NAV_KEY        = 'sa_v564_did_auto_nav_sched';
-  const ATTENDANCE_BUSY_KEY = 'sa_v564_att_busy';
+  const LIVE_SLOTS_KEY      = 'sa_v565_live_slots';
+  const WEEK_OFFSET_KEY     = 'sa_v565_week_offset';
+  const MANUAL_LOCK_KEY     = 'sa_v565_manual_lock';
+  const CURRENT_SLOT_ID_KEY = 'sa_v565_current_slot_id';
+  const AUTO_NAV_KEY        = 'sa_v565_did_auto_nav_sched';
+  const ATTENDANCE_BUSY_KEY = 'sa_v565_att_busy';
 
   const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
   let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
@@ -415,9 +416,9 @@
   }
 
   function injectResponsiveStyles() {
-    if (document.getElementById('sa-v564-styles')) return;
+    if (document.getElementById('sa-v565-styles')) return;
     const style = document.createElement('style');
-    style.id = 'sa-v564-styles';
+    style.id = 'sa-v565-styles';
     style.textContent = `
       #sa-week-columns-wrap { display:grid !important; grid-template-columns:repeat(5,minmax(0,1fr)) !important; gap:10px !important; width:100% !important; box-sizing:border-box !important; }
       @media (max-width:960px) { #sa-week-columns-wrap { grid-template-columns:repeat(3,minmax(0,1fr)) !important; } }
@@ -488,31 +489,31 @@
 
   function applyUiMode(mode) {
     const app = document.getElementById(APP_ID);
-    const mini = document.getElementById('sa-v564-mini');
-    const full = document.getElementById('sa-v564-full');
+    const mini = document.getElementById('sa-v565-mini');
+    const full = document.getElementById('sa-v565-full');
     if (!app || !mini || !full) return;
     if (mode === 'minimized') {
-      full.style.display = 'none';
-      mini.style.display = 'flex';
-      app.style.top = 'auto';
-      app.style.right = 'auto';
-      app.style.bottom = '14px';
-      app.style.left = '14px';
-      app.style.width = 'auto';
-      app.style.height = 'auto';
-      app.style.background = `linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK})`;
-      app.style.border = `2px solid ${C_WHITE}`;
+      full.style.setProperty('display', 'none', 'important');
+      mini.style.setProperty('display', 'flex', 'important');
+      app.style.setProperty('top', 'auto', 'important');
+      app.style.setProperty('right', 'auto', 'important');
+      app.style.setProperty('bottom', '14px', 'important');
+      app.style.setProperty('left', '14px', 'important');
+      app.style.setProperty('width', 'auto', 'important');
+      app.style.setProperty('height', 'auto', 'important');
+      app.style.setProperty('background', `linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK})`, 'important');
+      app.style.setProperty('border', `2px solid ${C_WHITE}`, 'important');
     } else {
-      mini.style.display = 'none';
-      full.style.display = 'flex';
-      app.style.top = '1dvh';
-      app.style.left = '1vw';
-      app.style.right = '1vw';
-      app.style.bottom = '1dvh';
-      app.style.width = '98vw';
-      app.style.height = '98dvh';
-      app.style.background = C_WHITE;
-      app.style.border = `2px solid ${C_GREEN_MAIN}`;
+      mini.style.setProperty('display', 'none', 'important');
+      full.style.setProperty('display', 'flex', 'important');
+      app.style.setProperty('top', '1dvh', 'important');
+      app.style.setProperty('left', '1vw', 'important');
+      app.style.setProperty('right', '1vw', 'important');
+      app.style.setProperty('bottom', '1dvh', 'important');
+      app.style.setProperty('width', '98vw', 'important');
+      app.style.setProperty('height', '98dvh', 'important');
+      app.style.setProperty('background', C_WHITE, 'important');
+      app.style.setProperty('border', `2px solid ${C_GREEN_MAIN}`, 'important');
     }
   }
 
@@ -527,18 +528,16 @@
 
     const app = document.createElement('div');
     app.id = APP_ID;
-    app.style.cssText = startFull
-      ? `position:fixed!important;top:1dvh;left:1vw;right:1vw;bottom:1dvh;width:98vw;height:98dvh;z-index:2147483647!important;border-radius:16px;background:${C_WHITE};border:2px solid ${C_GREEN_MAIN};box-shadow:0 12px 32px rgba(0,0,0,0.34);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex!important;flex-direction:column;overflow:hidden;`
-      : `position:fixed!important;bottom:14px;left:14px;z-index:2147483647!important;border-radius:14px;background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex!important;flex-direction:column;overflow:hidden;`;
+    app.style.cssText = `position:fixed!important;z-index:2147483647!important;display:flex!important;flex-direction:column!important;visibility:visible!important;opacity:1!important;border-radius:16px!important;box-shadow:0 12px 32px rgba(0,0,0,0.34)!important;font-family:Segoe UI,Tahoma,sans-serif!important;direction:rtl!important;overflow:hidden!important;`;
 
     app.innerHTML = `
-      <div id="sa-v564-mini" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة تحضير الطلاب 56.4</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+      <div id="sa-v565-mini" data-action="expand-app" style="display:flex;align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة تحضير الطلاب 56.5</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
-      <div id="sa-v564-full" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
+      <div id="sa-v565-full" style="display:none;flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:11px 18px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:16px;">أداة تحضير الطلاب — 56.4</div><div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:16px;">أداة تحضير الطلاب — 56.5</div><div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
@@ -557,6 +556,8 @@
       </div>
     `;
     parent.appendChild(app);
+    applyUiMode(startFull ? 'full' : 'minimized');
+    showToast('✓ تم تشغيل أداة تحضير الطلاب 56.5');
 
     app.addEventListener('click', (e) => {
       const target = e.target.closest('[data-action]');
