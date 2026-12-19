@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      63.1
+// @version      63.2
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
@@ -43,6 +43,7 @@
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
+  const arn = s => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
   const compact = s => String(s || '').replace(/\s+/g, '');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const label = el => norm(el.innerText || el.textContent || el.value || el.getAttribute('title') || el.getAttribute('aria-label'));
@@ -97,9 +98,9 @@
   // يبحث بالأولوية: تطابق تام ثم تطابق قريب الطول (لا يلتقط عناصر كبيرة)
   function findBtn(keys, root = document, allowDisabled = false) {
     const els = [...root.querySelectorAll('button, a, input[type="submit"], input[type="button"], [role="button"]')].filter(el => isVisible(el) && (allowDisabled || (!el.disabled && el.getAttribute('aria-disabled') !== 'true')));
-    const nk = keys.map(compact);
-    for (const k of nk) { const e = els.find(el => compact(label(el)) === k); if (e) return e; }
-    for (const k of nk) { const e = els.find(el => { const t = compact(label(el)); return t.includes(k) && t.length < k.length + 12; }); if (e) return e; }
+    const nk = keys.map(k => arn(compact(k)));
+    for (const k of nk) { const e = els.find(el => arn(compact(label(el))) === k); if (e) return e; }
+    for (const k of nk) { const e = els.find(el => { const t = arn(compact(label(el))); return t.includes(k) && t.length < k.length + 12; }); if (e) return e; }
     return null;
   }
 
@@ -179,7 +180,7 @@
   let busy = false, aligned = false, mounted = false, mode = '', lastKey = '', tick = 0;
 
   const getPhase = () => store.get(K.phase);                       // { p, t }
-  const setPhase = p => p ? store.set(K.phase, { p, t: Date.now() }, 180e3) : store.del(K.phase);
+  const setPhase = (p, ttl = 180e3) => p ? store.set(K.phase, { p, t: Date.now() }, ttl) : store.del(K.phase);
   const weekId = () => (platformWeek() || { start: store.get('pw') || weekDates(weekOffset)['الأحد'] }).start;
 
   // بعد إعادة تحميل الصفحة لا نستطيع استعادة قائمة الطلاب، فنبدأ من جديد
@@ -305,37 +306,79 @@
   const isSelected = el => el.checked || el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-checked') === 'true' ||
     /\b(active|selected|checked)\b/.test(el.className || '');
 
-  function setRowStatus(tr, present) {
+  function findStatusCtrl(tr, present) {
     const keys = present ? ['حاضر', 'حضور'] : ['غائب', 'غياب'];
-    const sel = tr.querySelector('select');
-    if (sel) {
-      const o = [...sel.options].find(o => keys.some(k => compact(o.text).includes(k)));
-      if (o) { setNative(sel, o.value); return true; }
-    }
-    const ctrl = [...tr.querySelectorAll('button, label, a, [role="button"], [role="radio"], input[type="radio"], input[type="checkbox"]')].find(el => {
+    return [...tr.querySelectorAll('button, label, a, [role="button"], [role="radio"], input[type="radio"], input[type="checkbox"]')].find(el => {
       let t = compact(label(el));
       if (el.matches('input')) {
         const lb = (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest('label');
         t += compact((el.value || '') + (el.getAttribute('aria-label') || '') + (el.title || '') + (lb ? lb.innerText : ''));
       }
       return t.length <= 10 && keys.some(k => t.includes(k));
-    });
-    if (!ctrl) return false;
-    if (!isSelected(ctrl)) ctrl.click();
-    return true;
+    }) || null;
   }
-  function applyStudents() {
-    const map = new Map(getStudentRows().map(r => [compact(r.name), r.tr]));
-    const failed = [];
-    students.forEach(s => {
+  function isFilled(el) {
+    try {
+      const m = (getComputedStyle(el).backgroundColor || '').match(/rgba?\(([^)]+)\)/);
+      if (!m) return false;
+      const [r, g, bl, al = 1] = m[1].split(',').map(Number);
+      return al > 0.2 && !(r > 235 && g > 235 && bl > 235);
+    } catch (e) { return false; }
+  }
+  // حالة الطالب الفعلية في مدرستي: present | absent | none | unknown
+  function platformStatus(tr) {
+    const sel = tr.querySelector('select');
+    if (sel) {
+      const o = sel.options[sel.selectedIndex], t = compact(o ? o.text : '');
+      return /غائب|غياب/.test(t) ? 'absent' : /حاضر|حضور/.test(t) ? 'present' : 'none';
+    }
+    const p = findStatusCtrl(tr, true), q = findStatusCtrl(tr, false);
+    if (!p && !q) return 'unknown';
+    const sp = p && isSelected(p), sq = q && isSelected(q);
+    if (sp && !sq) return 'present';
+    if (sq && !sp) return 'absent';
+    const fp = p && isFilled(p), fq = q && isFilled(q);
+    if (fp && !fq) return 'present';
+    if (fq && !fp) return 'absent';
+    return 'none';
+  }
+  // يضبط الحالة ولا ينقر إن كانت مطابقة أصلاً (النقر على زر محدد قد يلغي تحديده)
+  async function setRowStatus(tr, present) {
+    const want = present ? 'present' : 'absent';
+    for (let i = 0; i < 3; i++) {
+      const cur = platformStatus(tr);
+      if (cur === want) return true;
+      if (cur === 'unknown') return false;
+      if (cur === 'none' && present) return true; // الافتراضي في مدرستي «حاضر»
+      const sel = tr.querySelector('select');
+      if (sel) {
+        const o = [...sel.options].find(o => (present ? ['حاضر', 'حضور'] : ['غائب', 'غياب']).some(k => compact(o.text).includes(k)));
+        if (!o) return false;
+        setNative(sel, o.value);
+      } else {
+        const c = findStatusCtrl(tr, present);
+        if (!c) return false;
+        strongClick(c);
+      }
+      await sleep(250);
+      if (cur === 'none') return true; // لا يمكن التحقق لونياً
+    }
+    return platformStatus(tr) === want;
+  }
+  const rowMap = () => new Map(getStudentRows().map(r => [compact(r.name), r.tr]));
+
+  async function applyStudents() {
+    const map = rowMap(), failed = [], missing = [];
+    for (const s of students) {
       const tr = map.get(compact(s.name));
-      const ok = tr ? setRowStatus(tr, s.present) : false;
-      if (!ok && !s.present) failed.push(s.name);
-    });
+      if (!tr) { (s.present ? missing : failed).push(s.name); continue; }
+      if (!(await setRowStatus(tr, s.present))) failed.push(s.name);
+    }
     if (failed.length) {
-      toast(`تعذّر تسجيل غياب: ${failed.slice(0, 3).join('، ')}${failed.length > 3 ? '…' : ''} — لم يُحفظ شيء`, 'error');
+      toast(`تعذّر ضبط حالة: ${failed.slice(0, 3).join('، ')}${failed.length > 3 ? '…' : ''} — لم يُرسل شيء`, 'error');
       return false;
     }
+    if (missing.length) toast(`تنبيه: لم أجد ${missing.length} طالب في الصفحة (سيبقون كما في مدرستي)`, 'warn');
     return true;
   }
 
@@ -491,8 +534,8 @@
     const rows = getStudentRows();
     if (!rows.length && age < 12000) return;
     await sleep(500);
-    students = getStudentRows().map((r, i) => ({ index: i + 1, name: r.name, present: true }));
-    setPhase('ready');
+    students = getStudentRows().map((r, i) => ({ index: i + 1, name: r.name, present: platformStatus(r.tr) !== 'absent' }));
+    setPhase('ready', 1800e3);
     showOverlay('ready');
     toast(students.length ? `تم استيراد ${students.length} طالب ✓` : 'لم أستطع قراءة قائمة الطلاب من الصفحة', students.length ? 'success' : 'warn');
   }
@@ -517,7 +560,7 @@
     el.click();
   }
 
-  const CONFIRM_KEYS = ['نعم', 'تأكيد', 'موافق', 'حسنا', 'حسناً', 'متابعة', 'OK'];
+  const CONFIRM_KEYS = ['نعم', 'تأكيد', 'تأكيد الإرسال', 'موافق', 'حسنا', 'متابعة', 'إرسال', 'أرسل', 'OK'];
   function findConfirmDialog() {
     return [...document.querySelectorAll('.swal2-popup, .modal.show, .modal.in, [role="dialog"], [role="alertdialog"], .cdk-overlay-pane, mat-dialog-container')]
       .find(el => isVisible(el) && !LATE_KEYS.some(k => (el.innerText || '').includes(k)) && findBtn(CONFIRM_KEYS, el)) || null;
@@ -527,8 +570,22 @@
     return findBtn([...(learned ? [learned] : []), ...SAVE_KEYS, 'تحضير الطلاب']) || findBtn(SEND_KEYS);
   }
 
-  // بعد الضغط: ننتظر دليلاً حقيقياً على النجاح (نافذة سبب / تأكيد / اختفاء الزر / صفحة عودة / الجدول)
-  async function awaitSubmitResult(btn, ms = 12000) {
+  const ERR_RE = /يرجى|الرجاء|يجب|خطأ|فشل|تعذر|لا يمكن|غير مسموح|مطلوب|غير صالح/;
+  const OK_RE = /بنجاح|تم\s+(?:ال)?(?:حفظ|ارسال|إرسال|رصد|تحضير)/;
+  let lastErr = '';
+  function platformMessages() {
+    const out = new Set();
+    document.querySelectorAll('.toast, .Toastify__toast, .swal2-popup, [role="alert"], .alert, .snackbar, .mat-mdc-snack-bar-container, .mat-snack-bar-container, .ant-message-notice, .notification, .noty_body, .iziToast').forEach(el => {
+      if (!isVisible(el)) return;
+      const t = norm(el.innerText);
+      if (t && t.length < 200) out.add(t);
+    });
+    return [...out];
+  }
+  const describeBtn = b => b ? `${b.tagName.toLowerCase()}${b.disabled ? ' (معطّل)' : ''} «${norm(label(b))}»` : '';
+
+  // بعد الضغط: ننتظر دليلاً حقيقياً (رسالة من مدرستي / نافذة سبب / تأكيد / اختفاء الزر / «عودة» / الجدول)
+  async function awaitSubmitResult(btn, ms, before) {
     const end = Date.now() + ms;
     let gone = 0, confirmed = 0;
     while (Date.now() < end) {
@@ -536,11 +593,32 @@
       if (findLateModal()) return 'late';
       const cd = findConfirmDialog();
       if (cd && confirmed < 3) { strongClick(findBtn(CONFIRM_KEYS, cd)); confirmed++; await sleep(600); continue; }
+      const fresh = platformMessages().filter(m => !before.has(m));
+      const err = fresh.find(m => ERR_RE.test(m));
+      if (err) { lastErr = err; return 'err'; }
+      if (fresh.some(m => OK_RE.test(m))) return 'done';
       if (isTimetable()) return 'done';
       const st = probeState();
       if (st === 'done') return 'done';
       gone = isVisible(btn) ? 0 : gone + 1;
       if (gone >= 4 && !cd && st !== 'open') return 'done';
+    }
+    return 'none';
+  }
+
+  // أساليب ضغط متدرجة (إن لم يستجب الأسلوب الأول نجرب التالي)
+  const PRESS = [
+    b => strongClick(b),
+    b => { b.focus(); ['keydown', 'keyup'].forEach(t => b.dispatchEvent(new KeyboardEvent(t, { key: 'Enter', code: 'Enter', bubbles: true }))); b.click(); },
+    b => { const i = b.querySelector('span, i, svg'); (i || b).click(); }
+  ];
+  async function pressAndWatch(btn) {
+    const before = new Set(platformMessages());
+    for (let i = 0; i < PRESS.length; i++) {
+      PRESS[i](btn);
+      const r = await awaitSubmitResult(btn, i === PRESS.length - 1 ? 7000 : 5500, before);
+      if (r !== 'none') return r;
+      if (!btn.isConnected || !isVisible(btn)) break;
     }
     return 'none';
   }
@@ -562,10 +640,14 @@
   }
 
   async function handleSubmitResult(btn) {
-    const res = await awaitSubmitResult(btn);
+    const res = await pressAndWatch(btn);
     if (res === 'late') { await lateFlow(); toast('ظهرت نافذة «سبب التأخير» — أدخل السبب لإتمام التحضير', 'warn'); }
     else if (res === 'done') finish();
-    else showDiag('لم تستجب منصة مدرستي بعد الضغط على الزر. اختر من الأزرار الظاهرة في الصفحة الزر الصحيح وسأتذكره:');
+    else if (res === 'err') showDiag(`ردّت مدرستي برسالة: «${lastErr}»`);
+    else {
+      const msgs = platformMessages();
+      showDiag(`لم تستجب مدرستي بعد الضغط على ${describeBtn(btn)}.${msgs.length ? ' رسائل الصفحة: ' + msgs.join(' | ') : ''} اختر الزر الصحيح من الأزرار الظاهرة وسأتذكره:`);
+    }
   }
 
   async function submitPicked(i) {
@@ -576,7 +658,6 @@
     try {
       store.set(K.learned, norm(label(el)), 90 * 24 * 3600e3);
       showOverlay('loading', 'جاري الضغط على «' + norm(label(el)) + '» في مدرستي...');
-      strongClick(el);
       await handleSubmitResult(el);
     } finally { busy = false; }
   }
@@ -586,17 +667,19 @@
     busy = true;
     try {
       if (!reason) {
-        if (!applyStudents()) return;
-        let btn = findSaveBtn() || await waitFor(findSaveBtn, 3000);
+        showOverlay('loading', 'جاري مطابقة حضور وغياب الطلاب مع مدرستي...');
+        if (!(await applyStudents())) { showOverlay('ready'); return; }
+        await sleep(500); // ليفعّل التطبيق زر الإرسال بعد تغيّر الحالات
+        let btn = findSaveBtn() || await waitFor(findSaveBtn, 5000);
         if (!btn) {
           const dis = findBtn([...SAVE_KEYS, ...SEND_KEYS], document, true);
-          if (dis) { toast('زر الحفظ معطّل في مدرستي — تأكد من اكتمال الحقول المطلوبة', 'error'); return; }
-          showDiag('لم أجد زر الحفظ أو الإرسال للموافقة بالاسم المعتاد. اختر الزر الصحيح من الأزرار الظاهرة:');
+          const msgs = platformMessages();
+          showDiag(dis ? `الزر «${norm(label(dis))}» معطّل في مدرستي.${msgs.length ? ' رسائل الصفحة: ' + msgs.join(' | ') : ''} اختر زراً آخر إن لزم:`
+                       : 'لم أجد زر الإرسال للموافقة أو الحفظ. اختر الزر الصحيح من الأزرار الظاهرة:');
           return;
         }
         setPhase('submitting');
         showOverlay('loading', 'جاري الضغط على «' + norm(label(btn)) + '» والتأكد من استجابة مدرستي...');
-        strongClick(btn);
         await handleSubmitResult(btn);
       } else {
         const m = findLateModal();
@@ -764,6 +847,47 @@
     }
     ov.style.display = 'flex';
   }
+  function paintStudent(i) {
+    const s = students[i], el = root && root.querySelector(`.st[data-i="${i}"]`);
+    if (!s || !el) return;
+    el.classList.toggle('ab', !s.present);
+    el.querySelector('.chk').textContent = s.present ? '✓' : '✕';
+    el.querySelector('.tag').textContent = s.present ? 'حاضر' : 'غائب';
+  }
+  async function toggleStudent(i) {
+    const s = students[i];
+    if (!s || busy) return;
+    s.present = !s.present; paintStudent(i); updateCount();
+    const tr = rowMap().get(compact(s.name));
+    const ok = tr ? await setRowStatus(tr, s.present) : false;
+    if (!ok) { s.present = !s.present; paintStudent(i); updateCount(); toast(`تعذّر تغيير حالة «${s.name}» في مدرستي`, 'error'); }
+  }
+  async function setAllPresent() {
+    if (busy) return;
+    const map = rowMap();
+    for (let i = 0; i < students.length; i++) {
+      const s = students[i];
+      if (s.present && platformStatus(map.get(compact(s.name)) || document.createElement('tr')) !== 'absent') continue;
+      s.present = true;
+      const tr = map.get(compact(s.name));
+      if (tr) await setRowStatus(tr, true);
+      paintStudent(i);
+    }
+    updateCount();
+  }
+  // المنصة هي مصدر الحقيقة: أي اختلاف في حالة طالب ينعكس على الأداة
+  function pullFromPlatform() {
+    if (!students.length || !isAttendance() || !$('ov') || $('ov').style.display !== 'flex') return;
+    const map = rowMap();
+    let changed = false;
+    students.forEach((s, i) => {
+      const tr = map.get(compact(s.name));
+      if (!tr) return;
+      const st = platformStatus(tr);
+      if ((st === 'present' || st === 'absent') && (st === 'present') !== s.present) { s.present = st === 'present'; paintStudent(i); changed = true; }
+    });
+    if (changed) updateCount();
+  }
   function updateCount() {
     const c = $('cnt');
     if (!c) return;
@@ -803,16 +927,8 @@
       showOverlay('loading', 'جاري فتح الحصة...');
       (cell.querySelector('a, button, [onclick]') || cell).click();
     }
-    else if (a === 'toggle') {
-      const s = students[+t.dataset.i];
-      if (!s) return;
-      s.present = !s.present;
-      t.classList.toggle('ab', !s.present);
-      t.querySelector('.chk').textContent = s.present ? '✓' : '✕';
-      t.querySelector('.tag').textContent = s.present ? 'حاضر' : 'غائب';
-      updateCount();
-    }
-    else if (a === 'all') { students.forEach(s => (s.present = true)); showOverlay('ready'); }
+    else if (a === 'toggle') toggleStudent(+t.dataset.i);
+    else if (a === 'all') setAllPresent();
     else if (a === 'submit') submit('');
     else if (a === 'pick') submitPicked(+t.dataset.i);
     else if (a === 'late') {
@@ -831,9 +947,9 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.1</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.2</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.1</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.2</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
             <div class="nav"><button data-a="prev" title="الأسبوع السابق">→</button><span id="range">—</span><button data-a="next" title="الأسبوع التالي">←</button></div>
@@ -849,7 +965,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.1');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.2');
   }
 
   /* ───────────── التشغيل ───────────── */
@@ -863,6 +979,7 @@
       autoOpenSchedule();
       if (isTimetable()) { store.set(K.url, location.href, 24 * 3600e3); alignWeek(); if (tick % 3 === 0 || !slots.length) scrapeSchedule(); }
       worker();
+      if ((getPhase() || {}).p === 'ready' && !busy && tick % 2 === 0) pullFromPlatform();
     } catch (e) { console.warn('[تحضير]', e); }
   }, 1000);
 })();
