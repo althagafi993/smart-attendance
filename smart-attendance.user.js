@@ -5,6 +5,8 @@
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير.
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
+// @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
+// @downloadURL  https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
 // @match        *://madrasati.sa/*
 // @run-at       document-idle
 // @noframes
