@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      54.4
-// @description  الإصدار 54.4: ضغط تلقائي على زر «إعداد الدرس» من الجدول + حل مشكلة اختيار الإثراء («اختر الإثراء») + حفظ وإنهاء تلقائي + شريط تقدم مدمج بدون نافذة تغطي الشاشة.
+// @version      54.5
+// @description  الإصدار 54.5: إبقاء الأداة في الواجهة أثناء التحضير في الخلفية + شريط تقدم داخل بطاقة الحصة (1/5 إلى 5/5) + حالة «محضرة» و«تم تحضير الطلاب» + نواة خطة توزيع المنهج الذكية.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,11 +17,11 @@
 (function () {
   'use strict';
 
-  if (window.__SA_54_4_LOADED__) return;
-  window.__SA_54_4_LOADED__ = true;
+  if (window.__SA_54_5_LOADED__) return;
+  window.__SA_54_5_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 54.4] Started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 54.5] Started on:', location.href);
 
   const C_GREEN_DARK  = '#0a6847';
   const C_GREEN_MAIN  = '#0d7a52';
@@ -179,12 +179,14 @@
 
   if (!IS_TOP) return;
 
-  const WEEKS_CACHE_KEY      = 'sa_v51_weeks_cache_map_v2';
-  const WEEK_OFFSET_KEY      = 'sa_v51_week_offset';
-  const MANUAL_LOCK_KEY      = 'sa_v51_manual_lock';
-  const CURRENT_SLOT_ID_KEY  = 'sa_v51_current_slot_id';
-  const AUTO_RUN_FLAG_KEY    = 'sa_v54_auto_run_pipeline';
-  const AUTO_TARGET_META_KEY = 'sa_v54_target_slot_meta';
+  const WEEKS_CACHE_KEY       = 'sa_v51_weeks_cache_map_v2';
+  const WEEK_OFFSET_KEY       = 'sa_v51_week_offset';
+  const MANUAL_LOCK_KEY       = 'sa_v51_manual_lock';
+  const CURRENT_SLOT_ID_KEY   = 'sa_v51_current_slot_id';
+  const AUTO_RUN_FLAG_KEY     = 'sa_v54_auto_run_pipeline';
+  const AUTO_TARGET_META_KEY  = 'sa_v54_target_slot_meta';
+  const SLOT_PROGRESS_KEY     = 'sa_v54_slot_progress';
+  const CURRICULUM_PLAN_KEY   = 'sa_v54_curriculum_plan';
 
   let weeksCacheMap = safeJsonParse(getStageState(WEEKS_CACHE_KEY), {});
   let currentWeekOffset = Number(getStageState(WEEK_OFFSET_KEY) || '0');
@@ -192,49 +194,43 @@
   let lastScheduleRenderKey = '';
   let isPipelineRunning = false;
 
-  // =========================================================================
-  // شريط التقدم المدمج أسفل الشاشة (بديل النافذة المزعجة)
-  // =========================================================================
-  function showMiniStatusStrip(pct, msg, isError = false) {
-    let strip = document.getElementById('sa-mini-progress-strip');
-    if (!strip) {
-      strip = document.createElement('div');
-      strip.id = 'sa-mini-progress-strip';
-      strip.style.cssText = `position:fixed;bottom:14px;right:14px;z-index:2147483647;background:${C_WHITE};border:2px solid ${C_GREEN_MAIN};border-radius:12px;padding:8px 14px;box-shadow:0 8px 24px rgba(10,104,71,0.22);direction:rtl;font-family:Segoe UI,Tahoma,sans-serif;min-width:260px;max-width:380px;`;
-      strip.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px;">
-          <span id="sa-strip-msg" style="font-size:12px;font-weight:bold;color:${C_GREEN_DARK};">جاري التحضير الآلي...</span>
-          <span id="sa-strip-pct" style="font-size:11px;font-weight:bold;color:${C_GREEN_MAIN};">0%</span>
-        </div>
-        <div style="width:100%;height:7px;background:${C_GREEN_SOFT};border-radius:99px;overflow:hidden;">
-          <div id="sa-strip-fill" style="width:0%;height:100%;background:${C_GREEN_MAIN};transition:width 0.3s ease;"></div>
-        </div>`;
-      (document.body || document.documentElement).appendChild(strip);
+  // ✅ تحديث شريط التقدم المدمج أسفل بطاقة الحصة نفسها (1/5 إلى 5/5)
+  function setSlotProgress(slotId, step, total, label, isDone = false, isError = false) {
+    const map = safeJsonParse(getStageState(SLOT_PROGRESS_KEY), {});
+    map[slotId] = { step, total, label, isDone, isError };
+    setStageState(SLOT_PROGRESS_KEY, JSON.stringify(map));
+
+    if (isDone) {
+      const list = getCachedScheduleForOffset(currentWeekOffset);
+      const target = list.find(s => s.id === slotId);
+      if (target) {
+        target.prepared = true;
+        saveScheduleForOffset(currentWeekOffset, list);
+      }
     }
-    const msgEl = document.getElementById('sa-strip-msg');
-    const pctEl = document.getElementById('sa-strip-pct');
-    const fillEl = document.getElementById('sa-strip-fill');
-    if (msgEl) { msgEl.textContent = msg; msgEl.style.color = isError ? C_RED_DARK : C_GREEN_DARK; }
-    if (pctEl) { pctEl.textContent = `${pct}%`; pctEl.style.color = isError ? C_RED_MAIN : C_GREEN_MAIN; }
-    if (fillEl) { fillEl.style.width = `${pct}%`; fillEl.style.background = isError ? C_RED_MAIN : C_GREEN_MAIN; }
-    strip.style.borderColor = isError ? C_RED_MAIN : C_GREEN_MAIN;
+    renderScheduleDashboard(true);
+  }
+
+  function getSlotProgress(slotId) {
+    const map = safeJsonParse(getStageState(SLOT_PROGRESS_KEY), {});
+    return map[slotId] || null;
   }
 
   function findActionBtnByKeywords(keywords, rootDoc = document) {
     return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
-      if (el.closest('#sa-v51-app') || el.closest('#sa-mini-progress-strip') || !isElementVisible(el)) return false;
+      if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
       const t = getControlLabel(el);
       return keywords.some(k => t === k || t.includes(k));
     }) || null;
   }
 
-  // ✅ 1. مراقبة صفحة الجدول: الضغط التلقائي على زر «إعداد الدرس» بمجرد اختيار الحصة
   function tryAutoClickSetupLessonButtonOnTimetable() {
     if (getStageState(AUTO_RUN_FLAG_KEY) !== '1') return;
     if (isLessonSetupPage()) return;
     const setupBtn = findActionBtnByKeywords(['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس']);
     if (setupBtn) {
-      showMiniStatusStrip(8, '⏳ جاري الدخول إلى «إعداد الدرس» تلقائياً...');
+      const slotId = getStageState(CURRENT_SLOT_ID_KEY);
+      if (slotId) setSlotProgress(slotId, 1, 5, 'فتح إعداد الدرس...');
       setupBtn.click();
     }
   }
@@ -272,9 +268,7 @@
   }
 
   async function smartSelectCustomDropdownByLabel(labelKeywords, preferredKeywords = []) {
-    const allSelects = Array.from(document.querySelectorAll('select')).filter(s =>
-      !s.closest('#sa-v51-app') && !s.closest('#sa-mini-progress-strip')
-    );
+    const allSelects = Array.from(document.querySelectorAll('select')).filter(s => !s.closest('#sa-v51-app'));
     for (const sel of allSelects) {
       const ctx = (sel.closest('.form-group, .row, div')?.innerText || '').trim();
       if (labelKeywords.some(k => ctx.includes(k))) {
@@ -282,7 +276,7 @@
       }
     }
     const triggers = Array.from(document.querySelectorAll('.select2-selection, [role="combobox"], .dropdown-toggle')).filter(el =>
-      !el.closest('#sa-v51-app') && !el.closest('#sa-mini-progress-strip') && isElementVisible(el)
+      !el.closest('#sa-v51-app') && isElementVisible(el)
     );
     const matchingTrigger = triggers.find(el => {
       const t = (el.innerText || '').trim();
@@ -310,7 +304,7 @@
 
   function clickRadioByKeywords(keywords) {
     const candidates = Array.from(document.querySelectorAll('label, span, div, li, button')).filter(el => {
-      if (el.closest('#sa-v51-app') || el.closest('#sa-mini-progress-strip') || !isElementVisible(el)) return false;
+      if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
       const t = (el.innerText || '').trim();
       return t.length > 0 && t.length <= 60 && keywords.some(k => t.includes(k));
     });
@@ -326,7 +320,7 @@
 
   function clickCheckboxesByGroup(groupKeywords, maxPick = 2) {
     const matchingBox = Array.from(document.querySelectorAll('div, section, fieldset, .card, .form-group')).find(c => {
-      if (c.closest('#sa-v51-app') || c.closest('#sa-mini-progress-strip')) return false;
+      if (c.closest('#sa-v51-app')) return false;
       const t = (c.innerText || '').trim();
       return groupKeywords.some(k => t.includes(k)) && c.querySelectorAll('input[type="checkbox"]').length > 0;
     });
@@ -342,10 +336,9 @@
   }
 
   function fillEmptyLessonTextareas() {
-    const areas = Array.from(document.querySelectorAll('textarea')).filter(ta =>
-      !ta.closest('#sa-v51-app') && !ta.closest('#sa-mini-progress-strip') && isElementVisible(ta) && !ta.value.trim()
-    );
-    areas.forEach(ta => {
+    Array.from(document.querySelectorAll('textarea')).filter(ta =>
+      !ta.closest('#sa-v51-app') && isElementVisible(ta) && !ta.value.trim()
+    ).forEach(ta => {
       const label = (ta.closest('.form-group, div')?.innerText || '').trim();
       if (label.includes('مفردات') || label.includes('المصطلحات')) ta.value = 'المفاهيم الأساسية والمهارات التطبيقية للدرس حسب المقرر المعتمد.';
       else if (label.includes('إغلاق') || label.includes('التقويم') || label.includes('الخاتمة')) ta.value = 'مراجعة النقاط الرئيسة للدرس وطرح سؤال تقويمي سريع للتأكد من تحقق الأهداف.';
@@ -356,118 +349,91 @@
     });
   }
 
-  // ✅ 2. الحل الحقيقي لاختيار الإثراء: يدعم زر «اختر الإثراء» مباشرة كما يظهر في منصة مدرستي
   async function autoPickEnrichmentDirect() {
-    // إذا كنا في صفحة قائمة الإثراءات وظاهر فيها زر «اختر الإثراء» مباشرة
     let directPickBtn = findActionBtnByKeywords(['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء']);
-    if (directPickBtn) {
-      directPickBtn.click();
-      await sleep(900);
-      return true;
-    }
-
-    // أو الضغط أولاً على زر فتح بنك الإثراءات ثم «اختر الإثراء»
+    if (directPickBtn) { directPickBtn.click(); await sleep(850); return true; }
     const openBankBtn = findActionBtnByKeywords(['إضافة إثراء', 'اختيار إثراء', 'بنك الإثراءات', 'إثراء من البنك']);
     if (openBankBtn) {
       openBankBtn.click();
-      await sleep(1100);
-      // الضغط على زر «بحث» إن وجد لتظهر الإثراءات
+      await sleep(1000);
       const searchBtn = findActionBtnByKeywords(['بحث']);
-      if (searchBtn) {
-        searchBtn.click();
-        await sleep(1100);
-      }
+      if (searchBtn) { searchBtn.click(); await sleep(1000); }
       directPickBtn = findActionBtnByKeywords(['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء']);
-      if (directPickBtn) {
-        directPickBtn.click();
-        await sleep(900);
-        return true;
-      }
+      if (directPickBtn) { directPickBtn.click(); await sleep(850); return true; }
     }
     return false;
   }
 
+  // ✅ تشغيل خطوات التحضير في الخلفية بينما الأداة باقية في الواجهة
   async function runAutonomousLessonPipeline() {
     if (isPipelineRunning) return;
     isPipelineRunning = true;
 
+    const slotId = getStageState(CURRENT_SLOT_ID_KEY) || '';
     const meta = safeJsonParse(getStageState(AUTO_TARGET_META_KEY), {});
     const preferredKeywords = [meta.subjectName || '', meta.gradeName || ''].filter(Boolean);
 
     try {
-      // إذا كنا بالفعل داخل شاشة الإثراءات (زر «اختر الإثراء» ظاهر مباشرة)
       if (findActionBtnByKeywords(['اختر الإثراء', 'اختيار الإثراء'])) {
-        showMiniStatusStrip(75, '⏳ جاري اختيار الإثراء من البنك تلقائياً...');
+        setSlotProgress(slotId, 4, 5, 'اختيار الإثراء من البنك...');
         await autoPickEnrichmentDirect();
-        await sleep(600);
+        await sleep(500);
         const saveNow = findActionBtnByKeywords(['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ']);
         if (saveNow) {
           saveNow.click();
-          showMiniStatusStrip(100, '🎉 تم اختيار الإثراء وحفظ الدرس بنجاح! ✓');
+          setSlotProgress(slotId, 5, 5, '✓ محضرة', true);
           setStageState(AUTO_RUN_FLAG_KEY, null);
         }
         return;
       }
 
-      showMiniStatusStrip(18, `⏳ 1/5: اختيار المسار التعليمي (${meta.subjectName || 'تلقائي'})...`);
+      setSlotProgress(slotId, 1, 5, 'المسار والدرس...');
       await sleep(250);
       await smartSelectCustomDropdownByLabel(['المسار التعليمي', 'مسار الدرس'], preferredKeywords);
       await sleep(750);
 
-      const allSelects = Array.from(document.querySelectorAll('select')).filter(s =>
-        !s.closest('#sa-v51-app') && !s.closest('#sa-mini-progress-strip')
-      );
-      for (const s of allSelects) {
+      for (const s of Array.from(document.querySelectorAll('select')).filter(x => !x.closest('#sa-v51-app'))) {
         if (!s.value || s.value === '0' || s.value === '-1') {
           await smartSelectDropdown(s, preferredKeywords);
           await sleep(600);
         }
       }
 
-      showMiniStatusStrip(36, '⏳ 2/5: تحديد نوع الحصة ونمط التعليم...');
+      setSlotProgress(slotId, 2, 5, 'نوع الحصة والنمط...');
       clickRadioByKeywords(['درس']);
-      await sleep(200);
+      await sleep(180);
       clickRadioByKeywords(['افتراضي متزامن']);
-      await sleep(250);
+      await sleep(220);
 
       const nextBtn = findActionBtnByKeywords(['التالي']);
-      if (nextBtn) {
-        showMiniStatusStrip(52, '⏳ 3/5: الانتقال للخطوة الثانية...');
-        nextBtn.click();
-        await sleep(1600);
-      }
+      if (nextBtn) { nextBtn.click(); await sleep(1500); }
 
-      showMiniStatusStrip(68, '⏳ 4/5: تعبئة الاستراتيجيات والوسائل ومهارات التفكير...');
+      setSlotProgress(slotId, 3, 5, 'الاستراتيجيات والوسائل...');
       clickCheckboxesByGroup(['استراتيجيات', 'الاستراتيجيات'], 3);
-      await sleep(150);
       clickCheckboxesByGroup(['الوسائل', 'الوسيلة'], 2);
-      await sleep(150);
       clickCheckboxesByGroup(['مهارات التفكير', 'التفكير'], 2);
-      await sleep(150);
       fillEmptyLessonTextareas();
 
-      showMiniStatusStrip(82, '⏳ 5/5: اختيار إثراء تلقائياً من البنك...');
+      setSlotProgress(slotId, 4, 5, 'اختيار الإثراء...');
       await autoPickEnrichmentDirect();
-      await sleep(500);
+      await sleep(450);
 
       const saveBtn = findActionBtnByKeywords(['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ']);
       if (saveBtn) {
         saveBtn.click();
-        await sleep(1000);
-        showMiniStatusStrip(100, '🎉 تم التحضير الآلي الكامل وحفظ الدرس بنجاح! ✓');
+        await sleep(900);
+        setSlotProgress(slotId, 5, 5, '✓ محضرة', true);
         setStageState(AUTO_RUN_FLAG_KEY, null);
-      } else {
-        showMiniStatusStrip(90, '⚠️ تم التنفيذ — جاري انتظار زر «حفظ وإنهاء»...');
       }
     } catch (e) {
-      showMiniStatusStrip(100, '❌ حدث خطأ أثناء الأتمتة.', true);
+      if (slotId) setSlotProgress(slotId, 0, 5, 'تعذر الإكمال', false, true);
     } finally {
       isPipelineRunning = false;
     }
   }
 
   // =========================================================================
-  // واجهة التبويبات الثلاثة (جدول حصصي + رصد الحضور + أدوات مدرستي)
+  // واجهة التبويبات: جدول حصصي | تحضير الطلاب | أدوات مدرستي | توزيع المنهج
   // =========================================================================
   function injectResponsiveStyles() {
     if (document.getElementById('sa-v51-responsive-styles')) return;
@@ -516,7 +482,7 @@
     return cell ? (cell.querySelector('a[href], a[onclick], button, [onclick], [data-href]') || cell.firstElementChild || cell) : null;
   }
 
-  function openSlotSafe(slot) {
+  function openSlotInBackground(slot) {
     if (!slot) return;
     if (slot.href && !slot.href.endsWith('#') && !slot.href.toLowerCase().startsWith('javascript:')) {
       window.location.href = slot.href;
@@ -525,7 +491,6 @@
     const liveCell = document.querySelector(`[data-sa-slot-key="${slot.id}"]`);
     if (liveCell) {
       triggerFullClick(findClickableTargetInCell(liveCell));
-      // بعد الضغط على الحصة في الجدول، نبحث عن زر «إعداد الدرس» ونضغطه تلقائياً
       setTimeout(() => tryAutoClickSetupLessonButtonOnTimetable(), 450);
     }
   }
@@ -559,7 +524,7 @@
           const clickEl = findClickableTargetInCell(cell);
           const rawHref = (clickEl && clickEl.tagName === 'A') ? (clickEl.getAttribute('href') || '') : '';
           const safeHref = (rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript:')) ? clickEl.href : '';
-          extracted.push({ id: slotId, dayName, periodNum, periodOrder: extractPeriodOrder(periodNum), subjectName: subj, gradeName: gMatch ? gMatch[1].trim() : '—', sectionCode: gMatch ? gMatch[2].trim() : '—', prepared: isPrep, href: safeHref });
+          extracted.push({ id: slotId, dayName, periodNum, periodOrder: extractPeriodOrder(periodNum), subjectName: subj, gradeName: gMatch ? gMatch[1].trim() : '—', sectionCode: gMatch ? gMatch[2].trim() : '—', prepared: isPrep, studentsAttended: isPrep, href: safeHref });
         });
       });
     });
@@ -577,14 +542,15 @@
     const rangeLabelEl = document.getElementById('sa-period-range-text');
     if (!columnsWrap || !stats) return;
     const weekList = getCachedScheduleForOffset(currentWeekOffset);
-    const renderKey = `${currentWeekOffset}|${scheduleFilter}|${weekList.map(s => s.id + s.prepared).join(',')}`;
+    const progSnapshot = getStageState(SLOT_PROGRESS_KEY) || '';
+    const renderKey = `${currentWeekOffset}|${scheduleFilter}|${weekList.map(s => s.id + s.prepared + s.studentsAttended).join(',')}|${progSnapshot}`;
     if (!force && renderKey === lastScheduleRenderKey) return;
     lastScheduleRenderKey = renderKey;
     if (rangeLabelEl) rangeLabelEl.textContent = getWeekRangeLabel(currentWeekOffset);
 
     const total = weekList.length;
     const done = weekList.filter(s => s.prepared).length;
-    stats.innerHTML = `<span style="background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:3px 8px;border-radius:6px;font-size:11px;font-weight:bold;">الكل: ${total}</span> <span style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:3px 8px;border-radius:6px;font-size:11px;font-weight:bold;">مكتملة: ${done}</span> <span style="background:${C_RED_MAIN};color:${C_WHITE};padding:3px 8px;border-radius:6px;font-size:11px;font-weight:bold;">تحتاج إجراء: ${total - done}</span>`;
+    stats.innerHTML = `<span style="background:${C_WHITE};color:${C_GREEN_DARK};border:1px solid ${C_GREEN_MAIN};padding:3px 8px;border-radius:6px;font-size:11px;font-weight:bold;">الكل: ${total}</span> <span style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:3px 8px;border-radius:6px;font-size:11px;font-weight:bold;">محضرة: ${done}</span> <span style="background:${C_RED_MAIN};color:${C_WHITE};padding:3px 8px;border-radius:6px;font-size:11px;font-weight:bold;">غير محضرة: ${total - done}</span>`;
 
     const listToShow = scheduleFilter === 'unprepared' ? weekList.filter(s => !s.prepared) : weekList;
     const datesMap = getWeekDatesMap(currentWeekOffset);
@@ -596,19 +562,38 @@
 
     columnsWrap.innerHTML = WEEK_DAYS.map(dayObj => {
       const daySlots = listToShow.filter(s => normalizeDayName(s.dayName) === dayObj.key).sort((a, b) => a.periodOrder - b.periodOrder);
-      const cardsHtml = daySlots.length === 0 ? `<div style="text-align:center;font-size:11px;color:${C_GREEN_DARK};padding:8px;">لا توجد حصص</div>` : daySlots.map(slot => `
+      const cardsHtml = daySlots.length === 0 ? `<div style="text-align:center;font-size:11px;color:${C_GREEN_DARK};padding:8px;">لا توجد حصص</div>` : daySlots.map(slot => {
+        const prog = getSlotProgress(slot.id);
+        const pct = prog ? Math.round((prog.step / prog.total) * 100) : 0;
+        const progressHtml = prog ? `
+          <div style="margin-top:3px;padding:4px 5px;background:${C_WHITE};border:1px solid ${prog.isError ? C_RED_MAIN : C_GREEN_MAIN};border-radius:6px;">
+            <div style="display:flex;justify-content:space-between;font-size:9.5px;font-weight:bold;color:${prog.isError ? C_RED_DARK : C_GREEN_DARK};">
+              <span>${prog.label}</span><span>${prog.isDone ? '5/5' : `${prog.step}/${prog.total}`}</span>
+            </div>
+            <div style="width:100%;height:5px;background:${C_GREEN_SOFT};border-radius:99px;overflow:hidden;margin-top:3px;">
+              <div style="width:${prog.isDone ? 100 : pct}%;height:100%;background:${prog.isError ? C_RED_MAIN : C_GREEN_MAIN};transition:width 0.3s ease;"></div>
+            </div>
+          </div>` : '';
+
+        return `
         <div style="background:${slot.prepared ? C_GREEN_SOFT : C_RED_SOFT};border:2px solid ${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:4px;">
-          <div style="font-size:10px;font-weight:bold;color:${C_GREEN_DARK};">${slot.periodNum} (${shortSlotDate(datesMap[dayObj.key])})</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:10px;font-weight:bold;color:${C_GREEN_DARK};">${slot.periodNum} (${shortSlotDate(datesMap[dayObj.key])})</span>
+            <span style="font-size:9.5px;font-weight:bold;color:${C_WHITE};background:${slot.prepared ? C_GREEN_MAIN : C_RED_MAIN};padding:1px 6px;border-radius:99px;">${slot.prepared ? 'محضرة ✓' : 'غير محضرة'}</span>
+          </div>
           <div style="font-size:12.5px;font-weight:bold;color:${slot.prepared ? C_GREEN_DARK : C_RED_DARK};">${slot.subjectName}</div>
           <div style="font-size:10.5px;color:#1e293b;">${slot.gradeName} • فصل ${slot.sectionCode}</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
-            <button class="sa-slot-lesson-btn" data-slot-id="${slot.id}" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">⚡ تحضير الآن وإنهاء</button>
-            <button class="sa-slot-att-btn" data-slot-id="${slot.id}" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">✅ حضور</button>
+            <button class="sa-slot-lesson-btn" data-slot-id="${slot.id}" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">${slot.prepared ? '✓ محضرة' : '⚡ تحضير وإنهاء'}</button>
+            <button class="sa-slot-att-btn" data-slot-id="${slot.id}" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:1.5px solid ${C_GREEN_MAIN};padding:5px 2px;border-radius:6px;font-size:10px;font-weight:bold;cursor:pointer;">${slot.studentsAttended ? 'تم تحضير الطلاب ✓' : 'تحضير الطلاب'}</button>
           </div>
-        </div>`).join('');
+          ${progressHtml}
+        </div>`;
+      }).join('');
       return `<div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:6px;display:flex;flex-direction:column;gap:5px;"><div style="background:${C_GREEN_MAIN};color:${C_WHITE};border-radius:7px;padding:4px;text-align:center;font-size:12px;font-weight:bold;">${dayObj.key} ${datesMap[dayObj.key]}</div>${cardsHtml}</div>`;
     }).join('');
 
+    // ✅ تبقى الأداة في الواجهة ولا يتم تصغيرها أبداً أثناء التحضير في الخلفية
     columnsWrap.querySelectorAll('.sa-slot-lesson-btn').forEach(btn => {
       btn.onclick = (e) => {
         e.stopPropagation();
@@ -617,10 +602,10 @@
         setStageState(CURRENT_SLOT_ID_KEY, slot.id);
         setStageState(AUTO_TARGET_META_KEY, JSON.stringify({ subjectName: slot.subjectName, gradeName: slot.gradeName }));
         setStageState(AUTO_RUN_FLAG_KEY, '1');
-        setStageState(MANUAL_LOCK_KEY, 'minimized');
-        applyUiMode('minimized');
-        showMiniStatusStrip(5, `⏳ بدء تحضير: ${slot.subjectName}...`);
-        openSlotSafe(slot);
+        setStageState(MANUAL_LOCK_KEY, 'full');
+        applyUiMode('full');
+        setSlotProgress(slot.id, 1, 5, 'بدء التحضير في الخلفية...');
+        openSlotInBackground(slot);
       };
     });
 
@@ -632,7 +617,7 @@
         setStageState(CURRENT_SLOT_ID_KEY, slot.id);
         setStageState(MANUAL_LOCK_KEY, 'full');
         switchTab('attendance');
-        openSlotSafe(slot);
+        openSlotInBackground(slot);
       };
     });
   }
@@ -646,11 +631,19 @@
     progWrap.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:bold;color:${C_GREEN_DARK};margin-bottom:5px;"><span>الإنجاز الأسبوعي</span><span>${pct}% (${done}/${total})</span></div><div style="width:100%;height:10px;background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};border-radius:99px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:${C_GREEN_MAIN};"></div></div>`;
   }
 
+  function renderCurriculumPlan() {
+    const box = document.getElementById('sa-curriculum-box');
+    if (!box) return;
+    const saved = getStageState(CURRICULUM_PLAN_KEY) || 'الوحدة 1: الإحداثيات القطبية والأعداد المركبة\n- التهيئة\n- الإحداثيات القطبية\n- الصورة القطبية والصورة الديكارتية للمعادلات\n- الأعداد المركبة ونظرية ديموافر';
+    box.value = saved;
+  }
+
   function switchTab(tabName) {
     const map = {
-      schedule: { btn: document.getElementById('sa-tab-schedule-btn'), pane: document.getElementById('sa-pane-schedule') },
-      attendance: { btn: document.getElementById('sa-tab-att-btn'), pane: document.getElementById('sa-pane-attendance') },
-      tools: { btn: document.getElementById('sa-tab-tools-btn'), pane: document.getElementById('sa-pane-tools') }
+      schedule:   { btn: document.getElementById('sa-tab-schedule-btn'), pane: document.getElementById('sa-pane-schedule') },
+      attendance: { btn: document.getElementById('sa-tab-att-btn'),      pane: document.getElementById('sa-pane-attendance') },
+      curriculum: { btn: document.getElementById('sa-tab-curr-btn'),     pane: document.getElementById('sa-pane-curriculum') },
+      tools:      { btn: document.getElementById('sa-tab-tools-btn'),    pane: document.getElementById('sa-pane-tools') }
     };
     if (!map.schedule.btn) return;
     Object.keys(map).forEach(k => {
@@ -661,6 +654,7 @@
       map[k].btn.style.border = `1.5px solid ${C_GREEN_MAIN}`;
     });
     if (tabName === 'schedule') renderScheduleDashboard(true);
+    else if (tabName === 'curriculum') renderCurriculumPlan();
     else if (tabName === 'tools') renderToolsDashboard();
   }
 
@@ -689,18 +683,19 @@
     app.style.cssText = `position:fixed;bottom:12px;left:12px;z-index:2147483647;border-radius:14px;background:${C_GREEN_MAIN};border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex;flex-direction:column;overflow:hidden;`;
     app.innerHTML = `
       <div id="sa-v51-mini-card" style="display:flex;align-items:center;gap:10px;padding:8px 12px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 54.4</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 54.5</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button id="sa-expand-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:8px 14px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15px;">أداة التحضير الذكي الشاملة — 54.4</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15px;">أداة التحضير الذكي الشاملة — 54.5</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button id="sa-min-toggle-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 12px 4px;background:${C_GREEN_SOFT};">
-          <button id="sa-tab-schedule-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">جدول حصصي</button>
-          <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">رصد الحضور</button>
-          <button id="sa-tab-tools-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">أدوات مدرستي</button>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:7px 12px 4px;background:${C_GREEN_SOFT};">
+          <button id="sa-tab-schedule-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12px;cursor:pointer;">جدول حصصي</button>
+          <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12px;cursor:pointer;">تحضير الطلاب</button>
+          <button id="sa-tab-curr-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12px;cursor:pointer;">توزيع المنهج</button>
+          <button id="sa-tab-tools-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12px;cursor:pointer;">أدوات مدرستي</button>
         </div>
         <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:7px;padding:8px 12px;overflow-y:auto;flex:1;">
           <div style="display:flex;justify-content:center;align-items:center;gap:12px;background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:6px;">
@@ -715,7 +710,12 @@
           <div id="sa-week-columns-wrap"></div>
         </div>
         <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:8px;padding:12px;overflow-y:auto;flex:1;">
-          <div style="text-align:center;font-weight:bold;color:${C_GREEN_DARK};padding:12px;background:${C_GREEN_SOFT};border-radius:10px;">كشف رصد حضور الطلاب — اضغط «✅ حضور» على الحصة لجلب الأسماء.</div>
+          <div style="text-align:center;font-weight:bold;color:${C_GREEN_DARK};padding:12px;background:${C_GREEN_SOFT};border-radius:10px;">كشف تحضير الطلاب — اضغط «تحضير الطلاب» على الحصة لجلب الأسماء.</div>
+        </div>
+        <div id="sa-pane-curriculum" style="display:none;flex-direction:column;gap:8px;padding:12px;overflow-y:auto;flex:1;">
+          <div style="font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">🗓️ خطة توزيع المنهج الذكية (المرجع للتحضير الآلي التسلسلي):</div>
+          <textarea id="sa-curriculum-box" style="width:100%;min-height:180px;padding:10px;border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;font-size:13px;line-height:1.7;box-sizing:border-box;"></textarea>
+          <button id="sa-save-curr-btn" type="button" style="background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:9px;border-radius:9px;font-weight:bold;cursor:pointer;">💾 حفظ خطة توزيع المنهج</button>
         </div>
         <div id="sa-pane-tools" style="display:none;flex-direction:column;gap:8px;padding:10px 12px;overflow-y:auto;flex:1;">
           <div id="sa-tools-progress-card" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:10px;"></div>
@@ -737,12 +737,18 @@
     document.getElementById('sa-min-toggle-btn').onclick = () => { setStageState(MANUAL_LOCK_KEY, 'minimized'); applyUiMode('minimized'); };
     document.getElementById('sa-tab-schedule-btn').onclick = () => switchTab('schedule');
     document.getElementById('sa-tab-att-btn').onclick = () => switchTab('attendance');
+    document.getElementById('sa-tab-curr-btn').onclick = () => switchTab('curriculum');
     document.getElementById('sa-tab-tools-btn').onclick = () => switchTab('tools');
     document.getElementById('sa-nav-prev-btn').onclick = () => { currentWeekOffset--; setStageState(WEEK_OFFSET_KEY, String(currentWeekOffset)); renderScheduleDashboard(true); };
     document.getElementById('sa-nav-next-btn').onclick = () => { currentWeekOffset++; setStageState(WEEK_OFFSET_KEY, String(currentWeekOffset)); renderScheduleDashboard(true); };
     document.getElementById('sa-sync-schedule-btn').onclick = () => scrapeFullScheduleFromPage();
+    document.getElementById('sa-save-curr-btn').onclick = () => {
+      const val = document.getElementById('sa-curriculum-box').value;
+      setStageState(CURRICULUM_PLAN_KEY, val);
+      alert('تم حفظ خطة توزيع المنهج بنجاح!');
+    };
 
-    if (getStageState(MANUAL_LOCK_KEY) === 'full') applyUiMode('full');
+    if (getStageState(MANUAL_LOCK_KEY) === 'full' || getStageState(AUTO_RUN_FLAG_KEY) === '1') applyUiMode('full');
     renderScheduleDashboard(true);
     renderToolsDashboard();
   }
