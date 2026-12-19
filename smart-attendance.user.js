@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      63.5
+// @version      63.6
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
@@ -417,12 +417,27 @@
   }
 
   /* ───────────── نافذة سبب التأخير ───────────── */
-  const LATE_KEYS = ['سبب التحضير المتأخر', 'سبب التأخير', 'سبب التأخر', 'التحضير المتأخر', 'مبرر التأخر'];
+  const LATE_KEYS = ['سبب التحضير المتأخر', 'سبب التأخير', 'سبب التأخر', 'التحضير المتأخر', 'مبرر التأخر', 'سبب الرصد المتأخر', 'الرصد المتأخر'];
+  // كشف مرن لنص نافذة السبب بعد توحيد الهمزات والتشكيل: «سبب الرصد المتأخر» / «سبب التأخير» / «تأخر الإرسال» ...
+  const LATE_RE = /سبب[^\n]{0,15}(?:متاخر|تاخر|تاخير)|(?:الرصد|التحضير|الارسال|الغياب)\s*(?:ال)?متاخر|(?:تاخر|تاخير)\s*(?:ال)?(?:رصد|ارسال|تحضير)/;
+  const isLateText = t => LATE_RE.test(arn(String(t || '')));
+  const DLG_SEL = '.modal, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .swal2-popup, .cdk-overlay-pane, mat-dialog-container, [class*="modal" i], [class*="dialog" i], [class*="popup" i]';
   function findLateModal() {
-    const dlg = [...document.querySelectorAll('.modal, [role="dialog"], .swal2-popup, .cdk-overlay-pane, mat-dialog-container')]
-      .find(el => isVisible(el) && LATE_KEYS.some(k => (el.innerText || '').includes(k)));
-    if (dlg) return dlg;
-    if (LATE_KEYS.some(k => pageText().includes(k))) {
+    // 1) نافذة معروفة تحوي نص السبب (نختار الأصغر حجماً)
+    const dlgs = [...document.querySelectorAll(DLG_SEL)]
+      .filter(el => isVisible(el) && isLateText(el.innerText) && (el.innerText || '').length < 1500);
+    if (dlgs.length) return dlgs.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length)[0];
+    // 2) من حقل الإدخال نفسه: نصعد لأصغر حاوية فيها نص السبب + زر
+    for (const f of document.querySelectorAll('textarea, input[type="text"], input:not([type])')) {
+      if (!isVisible(f)) continue;
+      let el = f.parentElement;
+      for (let i = 0; el && el !== document.body && el !== document.documentElement && i < 12; i++, el = el.parentElement) {
+        if ((el.innerText || '').length > 1500) break;
+        if (isLateText(el.innerText) && el.querySelector('button, [role="button"]')) return el;
+      }
+    }
+    // 3) احتياط قديم
+    if (LATE_KEYS.some(k => pageText().includes(k)) || isLateText(pageText())) {
       const f = [...document.querySelectorAll('textarea, input[type="text"]')].find(isVisible);
       if (f) return f.closest('form, .modal, [role="dialog"]') || f.parentElement.parentElement;
     }
@@ -435,7 +450,7 @@
   const SEND_KEYS = ['إرسال للموافقة', 'ارسال للموافقة', 'إرسال للاعتماد', 'ارسال للاعتماد'];
   const SAVE_KEYS = ['حفظ الغياب', 'حفظ التحضير', 'اعتماد التحضير', 'رصد الغياب', 'حفظ'];
   const PROBE_MSG = '2/3 — 🔍 جاري الفحص اللحظي لحالة التحضير في مدرستي (حفظ / إرسال للموافقة / عودة)...';
-  let probe = { s: null, n: 0 }, probeLate = false, workerRunning = false;
+  let probe = { s: null, n: 0 }, probeLate = false, workerRunning = false, lateActive = false;
 
   // تثبيت الحالة الحقيقية للحصة (تتفوق على تقدير الجدول)
   function setVerified(slot, attended) {
@@ -479,7 +494,8 @@
   }
 
   // رسالة الانتظار ثم استيراد/وضع السبب المناسب للتأخير
-  async function lateFlow() {
+  async function lateFlow(errMsg) {
+    lateActive = true;
     setPhase('late');
     showOverlay('latewait');
     await waitFor(() => {
@@ -488,8 +504,8 @@
       return f.tagName === 'SELECT' ? [...f.options].some(o => o.value) : true;
     }, 4000, 300);
     await sleep(700);
-    if (!findLateModal()) { afterLate(); return; }
-    showOverlay('late');
+    if (!findLateModal()) { lateActive = false; afterLate(); return; }
+    showOverlay('late', errMsg);
   }
 
   function afterLate() {
@@ -635,6 +651,7 @@
   }
 
   function finish() {
+    lateActive = false;
     setVerified(currentSlot, true);
     setPhase(null);
     closeOverlay();
@@ -657,7 +674,7 @@
   const CONFIRM_KEYS = ['نعم', 'تأكيد', 'تأكيد الإرسال', 'موافق', 'حسنا', 'متابعة', 'إرسال', 'أرسل', 'OK'];
   function findConfirmDialog() {
     return [...document.querySelectorAll('.swal2-popup, .modal.show, .modal.in, [role="dialog"], [role="alertdialog"], .cdk-overlay-pane, mat-dialog-container')]
-      .find(el => isVisible(el) && !LATE_KEYS.some(k => (el.innerText || '').includes(k)) && findBtn(CONFIRM_KEYS, el)) || null;
+      .find(el => isVisible(el) && !isLateText(el.innerText) && !LATE_KEYS.some(k => (el.innerText || '').includes(k)) && !el.querySelector('textarea') && findBtn(CONFIRM_KEYS, el)) || null;
   }
   function findSaveBtn() {
     const learned = store.get(K.learned);
@@ -777,18 +794,50 @@
         await handleSubmitResult(btn);
       } else {
         const m = findLateModal();
-        if (!m) { afterLate(); return; }
+        if (!m) { lateActive = false; afterLate(); return; }
         const f = lateField(m);
-        if (f && f.tagName === 'SELECT') {
-          const o = [...f.options].find(o => o.value && compact(o.text) === compact(reason)) || [...f.options].find(o => o.value);
-          if (o) setNative(f, o.value);
-        } else if (f) setNative(f, reason);
-        const ok = findBtn(['إرسال', 'تأكيد', 'حفظ', 'اعتماد', 'موافق'], m);
-        if (!ok) { toast('لم أجد زر الإرسال في نافذة السبب', 'error'); return; }
+        let val = reason;
+        const setReason = () => {
+          if (f && f.tagName === 'SELECT') {
+            const o = [...f.options].find(o => o.value && compact(o.text) === compact(reason)) || [...f.options].find(o => o.value);
+            if (o) setNative(f, o.value);
+          } else if (f) {
+            const max = +f.maxLength > 0 ? +f.maxLength : 160;
+            val = reason.slice(0, max);
+            try { f.focus(); } catch (e) {}
+            setNative(f, val);
+            f.dispatchEvent(new Event('blur', { bubbles: true }));
+          }
+        };
+        setReason();
+        await sleep(450); // ليتحقق التطبيق من الحقل ويفعّل زر الإرسال
+        if (f && f.tagName !== 'SELECT' && f.value !== val) { setReason(); await sleep(350); }
+        const SEND_IN_MODAL = [...SEND_KEYS, 'إرسال', 'تأكيد', 'حفظ', 'اعتماد', 'موافق'];
+        let ok = findBtn(SEND_IN_MODAL, m) || await waitFor(() => findBtn(SEND_IN_MODAL, m), 3500);
+        if (!ok) {
+          const dis = findBtn(SEND_IN_MODAL, m, true);
+          toast(dis ? 'زر الإرسال في نافذة السبب معطّل — تحقق من السبب' : 'لم أجد زر الإرسال في نافذة السبب', 'error');
+          showOverlay('late', 'لم يُفعَّل زر «إرسال للموافقة» في مدرستي. عدّل السبب وحاول مرة أخرى.');
+          return;
+        }
         store.set(K.reason, reason, 30 * 24 * 3600e3);
+        const before = new Set(platformMessages());
         strongClick(ok);
-        const closed = await waitFor(() => !findLateModal(), 4000);
-        if (closed) afterLate(); else toast('لم تُغلق نافذة السبب — تأكد من تعبئة الحقول المطلوبة في مدرستي', 'warn');
+        const closed = await waitFor(() => !findLateModal(), 6000);
+        if (!closed) {
+          // النافذة ما زالت مفتوحة: غالباً رفضت مدرستي السبب (حقل مطلوب / قصير)
+          const mm = findLateModal() || m;
+          const errEl = [...mm.querySelectorAll('*')].find(e => e.children.length === 0 && isVisible(e) && ERR_RE.test(norm(e.textContent)) && norm(e.textContent).length < 120);
+          const em = errEl ? norm(errEl.textContent) : 'لم تُغلق نافذة السبب — تأكد من كتابة السبب';
+          toast('لم تُقبل نافذة السبب: ' + em, 'warn');
+          showOverlay('late', em);
+          return;
+        }
+        if (probeLate) { lateActive = false; afterLate(); return; }
+        const r = await awaitSubmitResult(ok, 6000, before);
+        if (r === 'err') { lateActive = false; showDiag(`ردّت مدرستي برسالة: «${lastErr}»`); }
+        else if (r === 'late') { await lateFlow('ما زالت مدرستي تطلب سبب التأخير — أعد كتابته.'); }
+        else { lateActive = false; afterLate(); }
       }
     } finally { busy = false; }
   }
@@ -844,7 +893,7 @@
   .st .nm{flex:1;font-weight:600;color:#1e293b}.st .tag{font-size:11.5px;font-weight:bold;padding:2px 10px;border-radius:99px;background:#ecfdf5;color:#065f46;border:1px solid #6ee7b7}
   .st.ab{background:#fef2f2}.st.ab .chk{background:#dc2626}.st.ab .tag{background:#fef2f2;color:#991b1b;border-color:#fca5a5}.st.ab .nm{color:#991b1b;text-decoration:line-through}
   .warn{background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:12px;color:#92400e;margin-bottom:12px;font-size:13px;font-weight:bold}
-  .in{width:100%;padding:11px 14px;border:1.5px solid #059669;border-radius:10px;font-size:13.5px}
+  .in{width:100%;box-sizing:border-box;padding:11px 14px;border:1.5px solid #059669;border-radius:10px;font-size:13.5px;font-family:inherit;direction:rtl}textarea.in{resize:vertical;min-height:72px}
   .spin{display:inline-block;animation:sp 1.2s linear infinite;font-size:22px}@keyframes sp{to{transform:rotate(360deg)}}
   .msg{text-align:center;padding:30px 16px;color:#065f46;font-weight:bold;font-size:14px}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:10px 22px;border-radius:99px;color:#fff;font-size:13px;font-weight:bold;box-shadow:0 8px 24px rgba(0,0,0,.32);transition:opacity .25s;opacity:0;pointer-events:none;direction:rtl;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
@@ -942,11 +991,14 @@
         note = `<p style="font-size:11.5px;color:#475569;margin:8px 0 0">تم استيراد ${opts.length} سبب من مدرستي — اختر المناسب.</p>`;
       } else {
         const pre = (f && f.value) || last;
-        input = `<input class="in" id="late" type="text" value="${esc(pre)}" placeholder="مثال: عذر تقني / انقطاع الإنترنت / مهمة مدرسية...">`;
+        const max = f && +f.maxLength > 0 ? +f.maxLength : 160;
+        const chips = ['عذر تقني', 'انقطاع الإنترنت', 'نسيان الرصد في وقته', 'مهمة مدرسية'].map(t => `<button class="btn sm gray" style="margin:3px" data-a="chip" data-t="${esc(t)}">${esc(t)}</button>`).join('');
+        input = `<textarea class="in" id="late" rows="3" maxlength="${max}" placeholder="اكتب سبب الرصد المتأخر (حتى ${max} حرفاً)">${esc(pre)}</textarea><div style="margin-top:6px">${chips}</div>`;
         if (pre) note = `<p style="font-size:11.5px;color:#475569;margin:8px 0 0">تم وضع ${f && f.value ? 'السبب الموجود في مدرستي' : 'آخر سبب استخدمته'} — عدّله إن لزم.</p>`;
       }
-      db.innerHTML = `<div class="warn">⚠️ ظهرت نافذة «سبب التحضير المتأخر» في مدرستي. أدخل السبب لإتمام التحضير:</div>${input}${note}`;
-      df.innerHTML = '<button class="btn" data-a="late">✓ إرسال السبب وإتمام التحضير</button>' + close;
+      const err = msg ? `<div class="warn" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b">${esc(msg)}</div>` : '';
+      db.innerHTML = `<div class="warn">⚠️ ظهرت نافذة «سبب الرصد المتأخر» في مدرستي. أدخل السبب ثم اضغط «إرسال للموافقة»:</div>${err}${input}${note}`;
+      df.innerHTML = '<button class="btn" data-a="late">✓ إرسال للموافقة مع السبب</button>' + close;
     } else {
       const rows = students.map((s, i) => `<div class="st ${s.present ? '' : 'ab'}" data-a="toggle" data-i="${i}"><span class="chk">${s.present ? '✓' : '✕'}</span><span class="nm">${s.index}. ${esc(s.name)}</span><span class="tag">${s.present ? 'حاضر' : 'غائب'}</span></div>`).join('');
       db.innerHTML = students.length
@@ -1025,7 +1077,7 @@
     if (['apply', 'submit', 'resubmit', 'late', 'pick'].includes(a) && !e.isTrusted) return; // لا إرسال إلا بنقرة المعلم الحقيقية
     if (a === 'expand') { lock.set('full'); applyMode('full'); }
     else if (a === 'min') { lock.set('minimized'); applyMode('minimized'); }
-    else if (a === 'close') { probeLate = false; setPhase(null); closeOverlay(); }
+    else if (a === 'close') { probeLate = false; lateActive = false; setPhase(null); closeOverlay(); }
     else if (a === 'prev' || a === 'next') {
       weekOffset += a === 'next' ? 1 : -1;
       store.set(K.week, weekOffset);
@@ -1061,6 +1113,7 @@
     }
     else if (a === 'resubmit') { stage = 'sending'; submit(''); }
     else if (a === 'pick') submitPicked(+t.dataset.i);
+    else if (a === 'chip') { const i = $('late'); if (i) { i.value = t.dataset.t || ''; try { i.focus(); } catch (e) {} } }
     else if (a === 'importnow') importNow();
     else if (a === 'retry') { lastLoadHint = ''; retriedOpen = false; setPhase('loading_students'); showOverlay('loading', '3/3 — جاري إعادة استيراد الطلاب...'); }
     else if (a === 'late') {
@@ -1079,9 +1132,9 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.5</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" id="miniImport" style="display:none;background:#fde68a;color:#78350f" data-a="importnow">📥 استيراد الطلاب</button><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.6</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" id="miniImport" style="display:none;background:#fde68a;color:#78350f" data-a="importnow">📥 استيراد الطلاب</button><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.5</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.6</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
             <div class="row" id="pagebar" style="display:none;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:8px 12px;color:#92400e;font-weight:bold;font-size:13px"><span>📄 صفحة تحضير مفتوحة في مدرستي — يمكنك استيراد طلابها مباشرة</span><button class="btn sm" data-a="importnow">📥 استيراد الطلاب من هذه الصفحة</button></div>
@@ -1098,7 +1151,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.5');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.6');
   }
 
   /* ───────────── التشغيل ───────────── */
@@ -1113,6 +1166,8 @@
       safe(autoOpenSchedule);
       safe(() => { if (isTimetable()) { store.set(K.url, location.href, 24 * 3600e3); alignWeek(); if (tick % 3 === 0 || !slots.length) scrapeSchedule(); } });
       safe(worker);
+      // شبكة أمان: إن ظهرت نافذة سبب التأخير أثناء الإرسال ولم تُعالَج، نعرضها على الواجهة فوراً
+      safe(() => { if (!lateActive && !returning && (getPhase() || {}).p === 'submitting' && findLateModal()) lateFlow(); });
       safe(() => { if ((getPhase() || {}).p === 'ready' && !busy && tick % 2 === 0) pullFromPlatform(); });
       if (tick % 2 === 0) safe(syncImportBtn);
     } catch (e) { console.warn('[تحضير]', e); }
