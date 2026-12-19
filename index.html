@@ -60,6 +60,11 @@
       border: 1.5px solid var(--green-bdr); padding: 7px 14px; border-radius: 9px;
       font-size: 12.5px; font-weight: bold; text-decoration: none;
     }
+    .badge {
+      display: inline-block; background: #fef3c7; color: #92400e;
+      font-size: 11px; font-weight: bold; padding: 2px 8px; border-radius: 99px;
+      margin-bottom: 8px;
+    }
 
     .bottom-actions {
       background: #fff; border: 1.5px solid #e2e8f0; border-radius: 16px;
@@ -83,26 +88,53 @@
   <div class="container">
     <div class="hero">
       <h1>أداة تحضير الطلاب الذكية</h1>
-      <p>مخصصة لتحضير الطلاب في منصة مدرستي • تصميم: عبد الرحمن الثقفي</p>
+      <p>مخصصة لتحضير الطلاب في منصة مدرستي (الإصدار 61.0) • تصميم: عبد الرحمن الثقفي</p>
     </div>
 
     <div class="step-title">١. اختر نوع جهازك لتجهيز ملحق التشغيل:</div>
     <div class="os-grid">
-      <button class="os-btn active" onclick="showOS('win', this)">
-        <span class="icon">💻</span>ويندوز (كمبيوتر)
-      </button>
-      <button class="os-btn" onclick="showOS('android', this)">
+      <button class="os-btn active" onclick="showOS('android', this)">
         <span class="icon">📱</span>أندرويد
       </button>
       <button class="os-btn" onclick="showOS('ios', this)">
-        <span class="icon">🍎</span>آيفون
+        <span class="icon">🍎</span>آيفون (Safari)
+      </button>
+      <button class="os-btn" onclick="showOS('win', this)">
+        <span class="icon">💻</span>ويندوز (كمبيوتر)
       </button>
     </div>
 
-    <div id="panel-win" class="panel active">
+    <div id="panel-android" class="panel active">
+      <span class="badge">الأكثر استقراراً: متصفح Firefox</span>
       <ol>
-        <li>ثبّت إضافة <strong>Tampermonkey</strong> من المتجر المناسب.</li>
-        <li>فعّل <strong>وضع المطوّر (Developer Mode)</strong> من صفحة الإضافات.</li>
+        <li>متصفح <strong>Chrome</strong> على الأندرويد لا يدعم الإضافات؛ استخدم <strong>Firefox</strong>.</li>
+        <li>ثبّت إضافة <strong>Tampermonkey</strong> أو <strong>Violentmonkey</strong> من متجر Firefox بضغطة واحدة.</li>
+        <li>ارجع لهذه الصفحة من Firefox واضغط زر <strong>«تثبيت / تحديث الأداة»</strong> بالأسفل.</li>
+      </ol>
+      <div class="links-row">
+        <a class="btn-link" target="_blank" href="https://addons.mozilla.org/ar/android/addon/tampermonkey/">Tampermonkey لـ Firefox</a>
+        <a class="btn-link" target="_blank" href="https://addons.mozilla.org/ar/android/addon/violentmonkey/">Violentmonkey لـ Firefox</a>
+        <a class="btn-link" target="_blank" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd">بديل: Tampermonkey لإيدج</a>
+      </div>
+    </div>
+
+    <div id="panel-ios" class="panel">
+      <span class="badge">تثبيت مباشر بزر واحد + تحديث تلقائي</span>
+      <ol>
+        <li>نزّل تطبيق <strong>Userscripts</strong> من App Store.</li>
+        <li>فعّله مرة واحدة من: <em>الإعدادات ← سفاري ← الملحقات</em> واسمح له بالعمل على <code>madrasati.sa</code>.</li>
+        <li>اضغط زر <strong>«تثبيت / تحديث الأداة»</strong> بالأسفل داخل Safari؛ ستظهر نافذة تثبيت مباشرة بزر واحد.</li>
+      </ol>
+      <div class="links-row">
+        <a class="btn-link" target="_blank" href="https://apps.apple.com/app/userscripts/id1463298887">تنزيل Userscripts من App Store</a>
+      </div>
+    </div>
+
+    <div id="panel-win" class="panel">
+      <ol>
+        <li>ثبّت إضافة <strong>Tampermonkey</strong> من المتجر المناسب لمتصفحك.</li>
+        <li>من صفحة الإضافات في المتصفح، فعّل <strong>وضع المطوّر (Developer Mode)</strong>.</li>
+        <li>اضغط زر <strong>«تثبيت / تحديث الأداة»</strong> بالأسفل ثم اختر <strong>تثبيت (Install)</strong>.</li>
       </ol>
       <div class="links-row">
         <a class="btn-link" target="_blank" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo">متجر كروم (Chrome / Brave)</a>
@@ -110,27 +142,9 @@
       </div>
     </div>
 
-    <div id="panel-android" class="panel">
-      <ol>
-        <li>استخدم متصفح <strong>Kiwi Browser</strong> أو <strong>Microsoft Edge</strong>.</li>
-        <li>ثبّت إضافة <strong>Tampermonkey</strong> وفعّل وضع المطوّر إن ظهر.</li>
-      </ol>
-      <div class="links-row">
-        <a class="btn-link" target="_blank" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo">Tampermonkey لمتصفح Kiwi</a>
-        <a class="btn-link" target="_blank" href="https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd">Tampermonkey لمتصفح إيدج</a>
-      </div>
-    </div>
-
-    <div id="panel-ios" class="panel">
-      <ol>
-        <li>ثبّت تطبيق <strong>Userscripts</strong> من App Store وفعّله في <em>الإعدادات ← سفاري ← الملحقات</em>.</li>
-        <li>اضغط زر التثبيت بالأسفل واحفظ الملف في مجلد Userscripts، ثم اسمح بالعمل على <code>madrasati.sa</code>.</li>
-      </ol>
-    </div>
-
     <div class="bottom-actions">
       <div class="step-title" style="margin-bottom:2px;">٢. تثبيت الأداة والدخول للمنصة:</div>
-      <a class="btn-primary" href="smart-attendance.user.js">⬇️ تثبيت / تحديث الأداة الآن (56.5)</a>
+      <a class="btn-primary" href="https://althagafi993.github.io/smart-attendance/smart-attendance.user.js">⬇️ تثبيت / تحديث الأداة الآن (61.0)</a>
       <a class="btn-secondary" target="_blank" href="https://schools.madrasati.sa/">🏫 الدخول إلى منصة مدرستي</a>
     </div>
 
