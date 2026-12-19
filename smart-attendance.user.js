@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      61.0
-// @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير.
+// @version      63.0
+// @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
 // @updateURL    https://althagafi993.github.io/smart-attendance/smart-attendance.user.js
@@ -17,9 +17,12 @@
   'use strict';
   if (window.top !== window.self) return;
 
-  const HOST_ID = 'sa-v61-host';
+  const HOST_ID = 'sa-v63-host';
   document.querySelectorAll('[id^="sa-v"]:not(#' + HOST_ID + ')').forEach(el => el.remove()); // واجهات الإصدارات القديمة
   if (document.getElementById(HOST_ID)) return;
+  // تنظيف حالات الإصدارات القديمة المخزنة (كانت سبب ظهور «محضرة» بشكل خاطئ)
+  try { Object.keys(localStorage).filter(k => /^sa(?!63_)\d+_/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { Object.keys(sessionStorage).filter(k => /^sa(?!63_)\d+_/.test(k)).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
 
   /* ───────────── أدوات عامة ───────────── */
   const WEEK_DAYS = [
@@ -53,20 +56,20 @@
 
   // تخزين مع مدة صلاحية (يحل مشكلة بقاء الحالة القديمة إلى الأبد)
   const store = {
-    set(k, v, ttl = 6 * 3600e3) { try { localStorage.setItem('sa61_' + k, JSON.stringify({ v, e: Date.now() + ttl })); } catch (e) {} },
+    set(k, v, ttl = 6 * 3600e3) { try { localStorage.setItem('sa63_' + k, JSON.stringify({ v, e: Date.now() + ttl })); } catch (e) {} },
     get(k, d = null) {
       try {
-        const o = JSON.parse(localStorage.getItem('sa61_' + k));
+        const o = JSON.parse(localStorage.getItem('sa63_' + k));
         if (o && o.e > Date.now()) return o.v;
-        localStorage.removeItem('sa61_' + k);
+        localStorage.removeItem('sa63_' + k);
       } catch (e) {}
       return d;
     },
-    del(k) { try { localStorage.removeItem('sa61_' + k); } catch (e) {} }
+    del(k) { try { localStorage.removeItem('sa63_' + k); } catch (e) {} }
   };
   const lock = {
-    get() { try { return sessionStorage.getItem('sa61_lock'); } catch (e) { return null; } },
-    set(v) { try { sessionStorage.setItem('sa61_lock', v); } catch (e) {} }
+    get() { try { return sessionStorage.getItem('sa63_lock'); } catch (e) { return null; } },
+    set(v) { try { sessionStorage.setItem('sa63_lock', v); } catch (e) {} }
   };
 
   // نص الصفحة بدون الأداة نفسها (كان النص الداخلي يُربك الكشف)
@@ -93,7 +96,7 @@
 
   // يبحث بالأولوية: تطابق تام ثم تطابق قريب الطول (لا يلتقط عناصر كبيرة)
   function findBtn(keys, root = document) {
-    const els = [...root.querySelectorAll('button, a, input[type="submit"], input[type="button"], [role="button"]')].filter(isVisible);
+    const els = [...root.querySelectorAll('button, a, input[type="submit"], input[type="button"], [role="button"]')].filter(el => isVisible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true');
     const nk = keys.map(compact);
     for (const k of nk) { const e = els.find(el => compact(label(el)) === k); if (e) return e; }
     for (const k of nk) { const e = els.find(el => { const t = compact(label(el)); return t.includes(k) && t.length < k.length + 12; }); if (e) return e; }
@@ -135,7 +138,7 @@
   }
 
   /* ───────────── الحالة ───────────── */
-  const K = { slots: 'slots', week: 'week', phase: 'phase', slotId: 'slot_id', done: 'done', nav: 'did_nav' };
+  const K = { slots: 'slots', week: 'week', phase: 'phase', slotId: 'slot_id', ver: 'verified', wk: 'attend_week', nav: 'did_nav', reason: 'last_reason' };
   let weekOffset = store.get(K.week, defaultOffset());
   let slots = store.get(K.slots, []);
   let students = [];
@@ -144,11 +147,10 @@
 
   const getPhase = () => store.get(K.phase);                       // { p, t }
   const setPhase = p => p ? store.set(K.phase, { p, t: Date.now() }, 180e3) : store.del(K.phase);
-  const doneSet = () => new Set(store.get(K.done, []));
   const weekId = () => (platformWeek() || { start: weekDates(weekOffset)['الأحد'] }).start;
 
   // بعد إعادة تحميل الصفحة لا نستطيع استعادة قائمة الطلاب، فنبدأ من جديد
-  if (['ready', 'submitting'].includes((getPhase() || {}).p)) setPhase(null);
+  if (['ready', 'submitting', 'late'].includes((getPhase() || {}).p)) setPhase(null);
 
   /* ───────────── كشف الصفحات ───────────── */
   const findScheduleLink = () =>
@@ -193,12 +195,17 @@
     const i = words.findIndex(w => new RegExp(w).test(t || ''));
     return i >= 0 ? i + 1 : 99;
   }
-  const cellAttended = cell => /تم رصد|تم تحضير الطلاب|محضرة/.test(cell.innerText || '') ||
-    Boolean(cell.querySelector('.fa-user-check, .fa-check-circle, .text-success, .border-success, .bg-success'));
+  // تقدير أولي فقط من خلية الجدول؛ الحالة الحقيقية تُؤكَّد بالفحص اللحظي داخل الحصة
+  const NEG_RE = /غير\s*(?:محضر|مرصود|مسجل)|لم\s*(?:يتم|تحضر|ترصد|يحضر|يرصد)|بانتظار|قيد\s*الانتظار/;
+  function cellAttended(cell) {
+    const t = String(cell.innerText || '').replace(/[\u064B-\u0652\u0640]/g, '');
+    if (NEG_RE.test(t) || cell.querySelector('.fa-user-times, .fa-user-xmark, .fa-times-circle, .text-danger')) return false;
+    return /تم رصد|تم تحضير الطلاب|محضرة/.test(t) || Boolean(cell.querySelector('.fa-user-check, .fa-check-circle'));
+  }
 
   function scrapeSchedule() {
     if (!isTimetable()) return [];
-    const wk = weekId(), done = doneSet(), out = [];
+    const wk = weekId(), ver = store.get(K.ver, {}), out = [];
     eachScheduleCell(({ cell, raw, dayName, periodNum, periodOrder }) => {
       const g = raw.match(/((?:ال)?(?:أول|ثاني|ثالث)\s*(?:ابتدائي|متوسط|ثانوي))\s*[-/\\]?\s*([0-9أ-يA-Za-z]+)/);
       const subj = SUBJECTS.find(s => raw.includes(s)) || raw.slice(0, 28);
@@ -206,7 +213,8 @@
       out.push({
         id, dayName, periodNum, periodOrder, subjectName: subj,
         gradeName: g ? g[1].trim() : '—', sectionCode: g ? g[2].trim() : '—',
-        studentsAttended: cellAttended(cell) || done.has(wk + '|' + id)
+        studentsAttended: ver[wk + '|' + id] === undefined ? cellAttended(cell) : ver[wk + '|' + id] === 1,
+        verified: ver[wk + '|' + id] !== undefined
       });
     });
     if (out.length) { slots = out; store.set(K.slots, slots, 12 * 3600e3); render(false); }
@@ -314,24 +322,126 @@
   const lateField = m => m && [...m.querySelectorAll('textarea, input[type="text"], input:not([type]), select')].find(isVisible);
 
   /* ───────────── العامل الخلفي ───────────── */
+  const BACK_KEYS = ['عودة', 'العودة', 'رجوع'];
+  const SEND_KEYS = ['إرسال للموافقة', 'ارسال للموافقة', 'إرسال للاعتماد', 'ارسال للاعتماد'];
+  const SAVE_KEYS = ['حفظ الغياب', 'حفظ التحضير', 'اعتماد التحضير', 'رصد الغياب', 'حفظ'];
+  const PROBE_MSG = '🔍 جاري الفحص اللحظي لحالة التحضير في مدرستي (حفظ / إرسال للموافقة / عودة)...';
+  let probe = { s: null, n: 0 }, probeLate = false, workerRunning = false;
+
+  // تثبيت الحالة الحقيقية للحصة (تتفوق على تقدير الجدول)
+  function setVerified(slot, attended) {
+    if (!slot) return;
+    const m = store.get(K.ver, {});
+    m[(store.get(K.wk) || weekId()) + '|' + slot.id] = attended ? 1 : 0;
+    store.set(K.ver, m, 12 * 3600e3);
+    slot.studentsAttended = !!attended;
+    slot.verified = true;
+    store.set(K.slots, slots, 12 * 3600e3);
+    render(true);
+  }
+
+  // قراءة حالة صفحة الحصة:
+  //   حفظ أو إرسال للموافقة → غير محضرة (يمكن التحضير) | عودة فقط → محضرة | نافذة سبب التأخير → يمكن التحضير بعد إدخال السبب
+  function probeState() {
+    if (isTimetable()) return null;
+    if (findLateModal()) return 'late';
+    if (findBtn(SEND_KEYS) || findBtn(SAVE_KEYS)) return 'open';
+    if (findBtn(BACK_KEYS)) return 'done';
+    return null;
+  }
+
+  function leaveToSchedule() {
+    const back = findBtn(BACK_KEYS);
+    if (back) back.click();
+    setTimeout(() => { if (!isTimetable()) { const l = findScheduleLink(); if (l) l.click(); } }, 1500);
+  }
+
+  // رسالة الانتظار ثم استيراد/وضع السبب المناسب للتأخير
+  async function lateFlow() {
+    setPhase('late');
+    showOverlay('latewait');
+    await waitFor(() => {
+      const f = lateField(findLateModal());
+      if (!f) return false;
+      return f.tagName === 'SELECT' ? [...f.options].some(o => o.value) : true;
+    }, 4000, 300);
+    await sleep(700);
+    if (!findLateModal()) { afterLate(); return; }
+    showOverlay('late');
+  }
+
+  function afterLate() {
+    if (probeLate) {
+      probeLate = false;
+      setPhase('loading_students');
+      showOverlay('loading', 'تم إرسال السبب — جاري استيراد الطلاب...');
+    } else finish();
+  }
+
   async function worker() {
+    if (workerRunning) return;
+    workerRunning = true;
+    try { await workerStep(); } catch (e) { console.warn('[تحضير]', e); } finally { workerRunning = false; }
+  }
+
+  async function workerStep() {
     const ph = getPhase();
     if (!ph || busy) return;
+    if (!['opening_slot', 'probing', 'loading_students'].includes(ph.p)) return;
     const age = Date.now() - ph.t;
     if (!currentSlot) currentSlot = slots.find(s => s.id === store.get(K.slotId)) || null;
-    if (!$('ov') || $('ov').style.display !== 'flex') showOverlay('loading');
-
-    if (!['opening_slot', 'loading_students'].includes(ph.p)) return;
-    if (age > 40000) { setPhase(null); closeOverlay(); toast('انتهت المهلة قبل تحميل الحصة، حاول مرة أخرى', 'error'); return; }
+    if (!$('ov') || $('ov').style.display !== 'flex') showOverlay('loading', ph.p === 'probing' ? PROBE_MSG : undefined);
 
     if (ph.p === 'opening_slot') {
+      if (age > 40000) { setPhase(null); closeOverlay(); toast('انتهت المهلة قبل فتح الحصة، حاول مرة أخرى', 'error'); return; }
       if (age < 1500 || isTimetable()) return;
       const b = isAttendance() ? null : findBtn(['الحضور والتحفيز']);
-      if (b) { b.click(); }
-      if (b || isAttendance()) setPhase('loading_students');
+      if (b) b.click();
+      if (b || isAttendance()) { probe = { s: null, n: 0 }; setPhase('probing'); showOverlay('loading', PROBE_MSG); }
       return;
     }
+
+    if (ph.p === 'probing') {
+      const st = probeState();
+      probe = st === probe.s ? { s: st, n: probe.n + 1 } : { s: st, n: 1 };
+
+      if (st === 'late') {
+        probeLate = true;
+        setVerified(currentSlot, false);
+        toast('الحصة غير محضرة فعلياً — مطلوب سبب التأخير', 'warn');
+        await lateFlow();
+        return;
+      }
+      if (st === 'open') {
+        setVerified(currentSlot, false);
+        setPhase('loading_students');
+        showOverlay('loading', 'الحصة غير محضرة فعلياً ✓ — جاري استيراد الطلاب...');
+        toast('تم التحقق: الحصة غير محضرة ويمكن تحضيرها');
+        return;
+      }
+      if (st === 'done' && probe.n >= 3) { // ثبات 3 ثوانٍ لتجنب قراءة صفحة لم تكتمل
+        setVerified(currentSlot, true);
+        setPhase(null);
+        closeOverlay();
+        toast('✓ تم التحقق: هذه الحصة محضرة فعلاً في مدرستي — جاري العودة', 'success');
+        leaveToSchedule();
+        return;
+      }
+      if (!st && age > 15000) {
+        if (getStudentRows().length) {
+          setVerified(currentSlot, false);
+          setPhase('loading_students');
+          toast('لم أجد زر حفظ أو إرسال لكن قائمة الطلاب ظاهرة — سأتابع', 'warn');
+        } else {
+          setPhase(null); closeOverlay();
+          toast('تعذّر تحديد حالة التحضير من الصفحة، حاول مرة أخرى', 'error');
+        }
+      }
+      return;
+    }
+
     // loading_students
+    if (age > 40000) { setPhase(null); closeOverlay(); toast('انتهت المهلة قبل تحميل الطلاب، حاول مرة أخرى', 'error'); return; }
     if (!isAttendance()) return;
     const rows = getStudentRows();
     if (!rows.length && age < 12000) return;
@@ -343,12 +453,7 @@
   }
 
   function finish() {
-    if (currentSlot) {
-      currentSlot.studentsAttended = true;
-      const d = doneSet(); d.add(weekId() + '|' + currentSlot.id);
-      store.set(K.done, [...d], 12 * 3600e3);
-      store.set(K.slots, slots, 12 * 3600e3);
-    }
+    setVerified(currentSlot, true);
     setPhase(null);
     closeOverlay();
     render(true);
@@ -362,16 +467,17 @@
     try {
       if (!reason) {
         if (!applyStudents()) return;
-        const save = findBtn(['حفظ الغياب', 'حفظ التحضير', 'اعتماد التحضير', 'رصد الغياب', 'حفظ', 'تحضير الطلاب']);
-        if (!save) { toast('لم أجد زر الحفظ في صفحة مدرستي', 'error'); return; }
+        // الأولوية لزر الحفظ، وإن لم يوجد فزر «إرسال للموافقة»
+        const btn = findBtn([...SAVE_KEYS, 'تحضير الطلاب']) || findBtn(SEND_KEYS);
+        if (!btn) { toast('لم أجد زر الحفظ أو الإرسال للموافقة في صفحة مدرستي', 'error'); return; }
         setPhase('submitting');
-        save.click();
+        btn.click();
         const m = await waitFor(findLateModal, 2800);
-        if (m) { showOverlay('late'); toast('ظهرت نافذة «سبب التأخير» — أدخل السبب لإتمام التحضير', 'warn'); return; }
+        if (m) { await lateFlow(); toast('ظهرت نافذة «سبب التأخير» — أدخل السبب لإتمام التحضير', 'warn'); return; }
         finish();
       } else {
         const m = findLateModal();
-        if (!m) { finish(); return; }
+        if (!m) { afterLate(); return; }
         const f = lateField(m);
         if (f && f.tagName === 'SELECT') {
           const o = [...f.options].find(o => o.value && compact(o.text) === compact(reason)) || [...f.options].find(o => o.value);
@@ -379,9 +485,10 @@
         } else if (f) setNative(f, reason);
         const ok = findBtn(['إرسال', 'تأكيد', 'حفظ', 'اعتماد', 'موافق'], m);
         if (!ok) { toast('لم أجد زر الإرسال في نافذة السبب', 'error'); return; }
+        store.set(K.reason, reason, 30 * 24 * 3600e3);
         ok.click();
         const closed = await waitFor(() => !findLateModal(), 4000);
-        if (closed) finish(); else toast('لم تُغلق نافذة السبب — تأكد من تعبئة الحقول المطلوبة في مدرستي', 'warn');
+        if (closed) afterLate(); else toast('لم تُغلق نافذة السبب — تأكد من تعبئة الحقول المطلوبة في مدرستي', 'warn');
       }
     } finally { busy = false; }
   }
@@ -424,6 +531,7 @@
   .ok em{background:#059669}.no em{background:#dc2626}
   .card h4{margin:0;font-size:13.5px}.card p{margin:0;font-size:11px;color:#1e293b}
   .card button{color:#fff;padding:8px 6px;border-radius:8px;font-size:11.5px;background:#dc2626}
+  .card.ok button{background:#047857}
   .card .done{background:#059669;color:#fff;border-radius:8px;padding:7px;text-align:center;font-size:11px;font-weight:bold}
   .empty{grid-column:1/-1;text-align:center;color:#065f46;padding:26px;border:1.5px dashed #059669;border-radius:14px;background:#ecfdf5;font-weight:bold}
   .ov{display:none;position:absolute;inset:0;background:rgba(15,23,42,.55);z-index:20;align-items:center;justify-content:center;padding:16px}
@@ -437,6 +545,7 @@
   .st.ab{background:#fef2f2}.st.ab .chk{background:#dc2626}.st.ab .tag{background:#fef2f2;color:#991b1b;border-color:#fca5a5}.st.ab .nm{color:#991b1b;text-decoration:line-through}
   .warn{background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:12px;color:#92400e;margin-bottom:12px;font-size:13px;font-weight:bold}
   .in{width:100%;padding:11px 14px;border:1.5px solid #059669;border-radius:10px;font-size:13.5px}
+  .spin{display:inline-block;animation:sp 1.2s linear infinite;font-size:22px}@keyframes sp{to{transform:rotate(360deg)}}
   .msg{text-align:center;padding:30px 16px;color:#065f46;font-weight:bold;font-size:14px}
   .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);padding:10px 22px;border-radius:99px;color:#fff;font-size:13px;font-weight:bold;box-shadow:0 8px 24px rgba(0,0,0,.32);transition:opacity .25s;opacity:0;pointer-events:none;direction:rtl;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
   `;
@@ -469,7 +578,7 @@
     if (!wrap || !stats) return;
     const real = platformWeek();
     const range = real ? real.label : `${weekDates(weekOffset)['الأحد']}  ←  ${weekDates(weekOffset)['الخميس']}`;
-    const key = range + '|' + slots.map(s => s.id + s.studentsAttended).join(',');
+    const key = range + '|' + slots.map(s => s.id + s.studentsAttended + (s.verified ? 'v' : '')).join(',');
     if (!force && key === lastKey) return;
     lastKey = key;
     $('range').textContent = range;
@@ -480,30 +589,43 @@
     const dates = weekDates(weekOffset);
     wrap.innerHTML = WEEK_DAYS.map(d => {
       const cards = slots.filter(s => s.dayName === d.key).sort((a, b) => a.periodOrder - b.periodOrder).map(s => {
-        const head = `<div class="t"><span>${esc(s.periodNum)} (${shortDate(dates[d.key])})</span><em>${s.studentsAttended ? '✓ محضرة' : 'غير محضرة'}</em></div>`;
+        const tag = s.studentsAttended ? (s.verified ? '✓ محضرة (مؤكدة)' : '✓ محضرة (تقديرية)') : (s.verified ? 'غير محضرة (مؤكدة)' : 'غير محضرة');
+        const head = `<div class="t"><span>${esc(s.periodNum)} (${shortDate(dates[d.key])})</span><em>${tag}</em></div>`;
         const info = `<h4>${esc(s.subjectName)}</h4><p>${esc(s.gradeName)} • فصل ${esc(s.sectionCode)}</p>`;
         return s.studentsAttended
-          ? `<div class="card ok">${head}${info}<div class="done">✓ تم تحضير الطلاب</div></div>`
+          ? `<div class="card ok">${head}${info}<div class="done">${s.verified ? '✓ تم تحضير الطلاب' : 'حسب الجدول — تحقق لحظياً'}</div><button data-a="attend" data-id="${esc(s.id)}">${s.verified ? '🔄 إعادة التحقق' : '🔍 تحقق لحظياً'}</button></div>`
           : `<div class="card no">${head}${info}<button data-a="attend" data-id="${esc(s.id)}">تحضير الطلاب الآن</button></div>`;
       }).join('');
       return `<div class="col"><div class="day">${d.key} ${dates[d.key]}</div>${cards || '<div style="text-align:center;font-size:11px;color:#475569">—</div>'}</div>`;
     }).join('');
   }
 
-  function showOverlay(m) {
+  function showOverlay(m, msg) {
     const ov = $('ov'), db = $('db'), df = $('df');
     if (!ov) return;
     $('dh').textContent = currentSlot ? `تحضير: ${currentSlot.subjectName} — ${currentSlot.dayName} (${currentSlot.periodNum})` : 'تحضير الطلاب';
     const close = '<button class="btn gray" data-a="close">إغلاق</button>';
     if (m === 'loading') {
-      db.innerHTML = '<div class="msg">جاري فتح الحصة و«الحضور والتحفيز» واستيراد الطلاب في الخلفية...</div>';
+      db.innerHTML = `<div class="msg"><span class="spin">⏳</span><br>${esc(msg || 'جاري فتح الحصة و«الحضور والتحفيز» وفحص حالتها واستيراد الطلاب في الخلفية...')}</div>`;
+      df.innerHTML = close;
+    } else if (m === 'latewait') {
+      db.innerHTML = '<div class="msg"><span class="spin">⏳</span><br>انتظر قليلاً حتى يتم استيراد أو وضع السبب المناسب للتأخير...</div>';
       df.innerHTML = close;
     } else if (m === 'late') {
       const f = lateField(findLateModal());
-      const input = f && f.tagName === 'SELECT'
-        ? `<select class="in" id="late">${[...f.options].filter(o => o.value).map(o => `<option>${esc(o.text)}</option>`).join('')}</select>`
-        : '<input class="in" id="late" type="text" placeholder="مثال: عذر تقني / انقطاع الإنترنت / مهمة مدرسية...">';
-      db.innerHTML = `<div class="warn">⚠️ ظهرت نافذة «سبب التحضير المتأخر» في مدرستي. أدخل السبب لإتمام التحضير:</div>${input}`;
+      const last = store.get(K.reason, '');
+      let input, note = '';
+      if (f && f.tagName === 'SELECT') {
+        const opts = [...f.options].filter(o => o.value);
+        const cur = f.options[f.selectedIndex];
+        input = `<select class="in" id="late">${opts.map(o => `<option${cur && cur.value === o.value ? ' selected' : ''}>${esc(o.text)}</option>`).join('')}</select>`;
+        note = `<p style="font-size:11.5px;color:#475569;margin:8px 0 0">تم استيراد ${opts.length} سبب من مدرستي — اختر المناسب.</p>`;
+      } else {
+        const pre = (f && f.value) || last;
+        input = `<input class="in" id="late" type="text" value="${esc(pre)}" placeholder="مثال: عذر تقني / انقطاع الإنترنت / مهمة مدرسية...">`;
+        if (pre) note = `<p style="font-size:11.5px;color:#475569;margin:8px 0 0">تم وضع ${f && f.value ? 'السبب الموجود في مدرستي' : 'آخر سبب استخدمته'} — عدّله إن لزم.</p>`;
+      }
+      db.innerHTML = `<div class="warn">⚠️ ظهرت نافذة «سبب التحضير المتأخر» في مدرستي. أدخل السبب لإتمام التحضير:</div>${input}${note}`;
       df.innerHTML = '<button class="btn" data-a="late">✓ إرسال السبب وإتمام التحضير</button>' + close;
     } else {
       const rows = students.map((s, i) => `<div class="st ${s.present ? '' : 'ab'}" data-a="toggle" data-i="${i}"><span class="chk">${s.present ? '✓' : '✕'}</span><span class="nm">${s.index}. ${esc(s.name)}</span><span class="tag">${s.present ? 'حاضر' : 'غائب'}</span></div>`).join('');
@@ -529,7 +651,7 @@
     const a = t.dataset.a;
     if (a === 'expand') { lock.set('full'); applyMode('full'); }
     else if (a === 'min') { lock.set('minimized'); applyMode('minimized'); }
-    else if (a === 'close') { setPhase(null); closeOverlay(); }
+    else if (a === 'close') { probeLate = false; setPhase(null); closeOverlay(); }
     else if (a === 'prev' || a === 'next') {
       weekOffset += a === 'next' ? 1 : -1;
       store.set(K.week, weekOffset);
@@ -545,10 +667,12 @@
       if (!s) return;
       currentSlot = s;
       store.set(K.slotId, s.id, 600e3);
+      store.set(K.wk, weekId(), 900e3); // أسبوع الحصة كما في الجدول لحفظ الحالة المؤكدة تحت مفتاحه
+      probeLate = false;
       const cell = findLiveCell(s);
       if (!cell) { toast('افتح نفس الأسبوع في منصة مدرستي أولاً (زر «تحديث الجدول»)', 'warn'); return; }
       setPhase('opening_slot');
-      showOverlay('loading');
+      showOverlay('loading', 'جاري فتح الحصة...');
       (cell.querySelector('a, button, [onclick]') || cell).click();
     }
     else if (a === 'toggle') {
@@ -578,9 +702,9 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 61.0</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.0</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 61.0</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.0</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
             <div class="nav"><button data-a="prev" title="الأسبوع السابق">→</button><span id="range">—</span><button data-a="next" title="الأسبوع التالي">←</button></div>
@@ -596,7 +720,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 61.0');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.0');
   }
 
   /* ───────────── التشغيل ───────────── */
