@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      55.0
-// @description  الإصدار 55.0 (تطوير 54.7): التحضير في الخلفية عبر iframe مخفي دون مغادرة صفحة الجدول + شريط تقدم 1/5 إلى 5/5 + مطابقة حقيقية للأسبوع والتاريخ مع منصة مدرستي + قراءة لحظية لحالة الحصص والطلاب + استجابة فورية للأزرار.
+// @version      55.1
+// @description  الإصدار 55.1: إصلاح اتجاه التاريخ (الأحد يميناً والخميس يساراً) وأسهم التنقل للخارج + انتظار ذكي لزر «حفظ وإنهاء» داخل iframe + معالجة الحصص التي لا تحتوي على href عبر النقر الحي على خلية مدرستي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,10 +17,11 @@
 (function () {
   'use strict';
 
-  if (window.__SA_55_0_LOADED__) return;
-  window.__SA_55_0_LOADED__ = true;
+  if (window.__SA_55_1_LOADED__) return;
+  window.__SA_55_1_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
+  if (!IS_TOP) return;
 
   const C_GREEN_DARK  = '#065f46';
   const C_GREEN_MAIN  = '#0d7a52';
@@ -124,16 +125,19 @@
     return `${parseInt(p[2], 10)}/${parseInt(p[1], 10)}`;
   }
 
+  // ✅ البداية (الأحد) يميناً والنهاية (الخميس) يساراً بنظام RTL
   function getWeekRangeLabel(weekOffset) {
     const dates = getWeekDatesMap(weekOffset);
-    return `${dates['الخميس']} - ${dates['الأحد']}`;
+    return `${dates['الأحد']}  ←  ${dates['الخميس']}`;
   }
 
-  // ✅ قراءة التاريخ الحقيقي الظاهر في رأس جدول منصة مدرستي لمطابقته 100%
   function syncRealWeekDateFromMadrasati() {
     const bodyTxt = document.body ? (document.body.innerText || '') : '';
     const m = bodyTxt.match(/(14\d{2}\/\d{2}\/\d{2})\s*[-–—]\s*(14\d{2}\/\d{2}\/\d{2})/);
-    if (m) return `${m[1]} - ${m[2]}`;
+    if (m) {
+      const [d1, d2] = [m[1], m[2]].sort();
+      return `${d1}  ←  ${d2}`;
+    }
     return null;
   }
 
@@ -180,13 +184,11 @@
     return null;
   }
 
-  if (!IS_TOP) return;
-
-  const LIVE_SLOTS_KEY        = 'sa_v550_live_slots';
+  const LIVE_SLOTS_KEY        = 'sa_v551_live_slots';
   const WEEK_OFFSET_KEY       = 'sa_v51_week_offset';
   const MANUAL_LOCK_KEY       = 'sa_v51_manual_lock';
   const CURRENT_SLOT_ID_KEY   = 'sa_v51_current_slot_id';
-  const SLOT_PROGRESS_KEY     = 'sa_v550_slot_progress';
+  const SLOT_PROGRESS_KEY     = 'sa_v551_slot_progress';
   const CURRICULUM_PLAN_KEY   = 'sa_v54_curriculum_plan';
 
   let currentWeekOffset = Number(getStageState(WEEK_OFFSET_KEY) || '0');
@@ -211,7 +213,7 @@
         target.prepared = true;
         setStageState(LIVE_SLOTS_KEY, JSON.stringify(liveSlots));
       }
-      showToast('تم تحضير الحصة وحفظها بنجاح في الخلفية ✓');
+      showToast('تم تحضير الحصة وحفظها بنجاح ✓');
     }
     renderScheduleDashboard(true);
   }
@@ -229,13 +231,26 @@
 
   function findActionBtnByKeywords(keywords, rootDoc = document) {
     return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
-      if (el.closest('#sa-v51-app') || !isElementVisible(el)) return false;
+      if (el.closest && el.closest('#sa-v51-app')) return false;
       const t = getControlLabel(el);
       return keywords.some(k => t === k || t.includes(k));
     }) || null;
   }
 
-  // ✅ قراءة حقيقية لحالة الحصة وحضور الطلاب من خلية جدول منصة مدرستي
+  // ✅ انتظار ذكي حتى يظهر الزر المطلوب داخل الإطار الخفي
+  async function waitForButtonInDoc(getDocFn, keywords, timeoutMs = 8000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      const doc = getDocFn();
+      if (doc) {
+        const btn = findActionBtnByKeywords(keywords, doc);
+        if (btn) return btn;
+      }
+      await sleep(400);
+    }
+    return null;
+  }
+
   function detectCellRealStatus(cell) {
     const html = (cell.innerHTML || '').toLowerCase();
     const txt = (cell.innerText || '').trim();
@@ -253,6 +268,37 @@
     const rawHref = linkEl ? (linkEl.getAttribute('href') || '').trim() : '';
     const href = (rawHref && !rawHref.startsWith('#') && !rawHref.toLowerCase().startsWith('javascript:')) ? linkEl.href : '';
     return { prepared, studentsAttended, href };
+  }
+
+  function findLiveCellForSlot(slot) {
+    if (!slot) return null;
+    const daysKeywords = ['الأحد', 'الاحد', 'الإثنين', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس'];
+    for (const tbl of document.querySelectorAll('table')) {
+      if (tbl.closest('#sa-v51-app')) continue;
+      if (daysKeywords.filter(d => (tbl.innerText || '').includes(d)).length < 2) continue;
+
+      const headers = Array.from(tbl.querySelectorAll('thead th, thead td, tr:first-child th, tr:first-child td'))
+        .map(h => (h.innerText || '').trim().replace(/\s+/g, ' '));
+
+      for (const tr of tbl.querySelectorAll('tbody tr, tr')) {
+        const cells = Array.from(tr.querySelectorAll('th, td'));
+        if (cells.length < 2) continue;
+        const rowLabel = (cells[0].innerText || '').trim().replace(/\s+/g, ' ');
+        const isRowDay = daysKeywords.some(d => rowLabel.includes(d));
+
+        for (let cIdx = 1; cIdx < cells.length; cIdx++) {
+          const cell = cells[cIdx];
+          const rawTxt = (cell.innerText || '').trim().replace(/\s+/g, ' ');
+          if (!rawTxt || rawTxt.length < 3) continue;
+          const dName = normalizeDayName(isRowDay ? rowLabel : (headers[cIdx] || ''));
+          const pOrder = extractPeriodOrder(isRowDay ? (headers[cIdx] || `الحصة ${cIdx}`) : rowLabel);
+          if (dName === slot.dayName && pOrder === slot.periodOrder && rawTxt.includes(slot.subjectName.slice(0, 6))) {
+            return cell;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   function scrapeLiveScheduleFromMadrasati() {
@@ -328,7 +374,7 @@
 
     if (target) {
       target.click();
-      showToast(direction === 'prev' ? 'تم الانتقال للأسبوع السابق في مدرستي...' : 'تم الانتقال للأسبوع التالي في مدرستي...');
+      showToast(direction === 'prev' ? 'تم الانتقال للأسبوع السابق...' : 'تم الانتقال للأسبوع التالي...');
       setTimeout(() => { scrapeLiveScheduleFromMadrasati(); renderScheduleDashboard(true); }, 1400);
       return true;
     }
@@ -336,9 +382,6 @@
     return false;
   }
 
-  // =========================================================================
-  // ✅ المحرك السري: تحضير الحصة في الخلفية عبر إطار مخفي دون مغادرة الجدول
-  // =========================================================================
   function getOrCreateWorkerIframe() {
     let f = document.getElementById('sa-bg-worker-frame');
     if (!f) {
@@ -352,84 +395,95 @@
 
   async function runPreparationInHiddenIframe(slot) {
     if (!slot) return;
+
+    // ✅ خطوة احتياطية ذكية إذا لم يُوجد رابط href مباشر: انقر على الخلية الحية مباشرةً
     if (!slot.href) {
-      setSlotProgress(slot.id, 0, 5, 'لا يوجد رابط للحصة — حدّث الجدول', false, true);
-      showToast('لم يُعثر على رابط الحصة داخل الجدول', 'error');
+      const liveCell = findLiveCellForSlot(slot);
+      if (liveCell) {
+        setSlotProgress(slot.id, 1, 5, 'فتح الخلية الحية مباشرة...');
+        const clickEl = liveCell.querySelector('a, button, div[onclick], span[onclick], .fc-content') || liveCell;
+        clickEl.click();
+        await sleep(900);
+        const setupBtn = findActionBtnByKeywords(['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس']);
+        if (setupBtn) {
+          setSlotProgress(slot.id, 2, 5, 'تم ضغط «إعداد الدرس»...');
+          setupBtn.click();
+          return;
+        }
+      }
+      setSlotProgress(slot.id, 0, 5, 'حدّث الجدول في نفس الأسبوع', false, true);
+      showToast('لم يُعثر على رابط أو خلية للحصة في الصفحة الحالية', 'error');
       return;
     }
 
     const frame = getOrCreateWorkerIframe();
+    const getFrameDoc = () => {
+      try { return frame.contentDocument || frame.contentWindow.document; }
+      catch (e) { return null; }
+    };
+
     setSlotProgress(slot.id, 1, 5, 'فتح الحصة في الخلفية...');
 
-    const loadDoc = () => new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(null), 12000);
-      frame.onload = () => {
-        clearTimeout(timer);
-        try { resolve(frame.contentDocument || frame.contentWindow.document); }
-        catch (e) { resolve(null); }
-      };
+    const loaded = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(false), 12000);
+      frame.onload = () => { clearTimeout(timer); resolve(true); };
       frame.src = slot.href;
     });
 
-    const doc = await loadDoc();
-    if (!doc) {
+    if (!loaded || !getFrameDoc()) {
       setSlotProgress(slot.id, 1, 5, 'تعذر فتح الإطار الخفي', false, true);
       return;
     }
 
-    // الخطوة 2/5: الضغط على زر «إعداد الدرس» إن وُجد
+    // 2/5: زر «إعداد الدرس» مع انتظار ذكي
     setSlotProgress(slot.id, 2, 5, 'البحث عن إعداد الدرس...');
-    const setupBtn = Array.from(doc.querySelectorAll('a, button')).find(el => {
-      const t = getControlLabel(el);
-      return t.includes('إعداد الدرس') || t.includes('اعداد الدرس') || t.includes('تعديل الدرس');
-    });
+    const setupBtn = await waitForButtonInDoc(getFrameDoc, ['إعداد الدرس', 'اعداد الدرس', 'تعديل الدرس'], 5000);
     if (setupBtn) {
       setupBtn.click();
-      await sleep(1600);
+      await sleep(1800);
     }
 
-    // الخطوة 3/5: تحديد المسار والقوائم المنسدلة تلقائياً
+    // 3/5: القوائم المنسدلة (المسار والدرس)
     setSlotProgress(slot.id, 3, 5, 'ضبط المسار والدرس...');
-    const activeDoc = frame.contentDocument || doc;
-    const selects = Array.from(activeDoc.querySelectorAll('select'));
-    for (const sel of selects) {
-      if (!sel.value || sel.value === '0' || sel.value === '-1') {
-        const opt = Array.from(sel.options).find(o => o.value && o.value !== '0' && o.value !== '-1' && !o.disabled);
-        if (opt) {
-          sel.value = opt.value;
-          opt.selected = true;
-          sel.dispatchEvent(new Event('change', { bubbles: true }));
-          await sleep(450);
+    const activeDoc = getFrameDoc();
+    if (activeDoc) {
+      const selects = Array.from(activeDoc.querySelectorAll('select'));
+      for (const sel of selects) {
+        if (!sel.value || sel.value === '0' || sel.value === '-1') {
+          const opt = Array.from(sel.options).find(o => o.value && o.value !== '0' && o.value !== '-1' && !o.disabled);
+          if (opt) {
+            sel.value = opt.value;
+            opt.selected = true;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+            await sleep(500);
+          }
         }
       }
     }
 
-    // الخطوة 4/5: الضغط على «التالي» ثم «اختر الإثراء»
+    // 4/5: زر «التالي» ثم «اختر الإثراء»
     setSlotProgress(slot.id, 4, 5, 'إكمال الخيارات والإثراء...');
-    const nextBtn = Array.from(activeDoc.querySelectorAll('button, a, input[type="submit"]'))
-      .find(el => getControlLabel(el).includes('التالي'));
+    const nextBtn = await waitForButtonInDoc(getFrameDoc, ['التالي'], 4500);
     if (nextBtn) {
       nextBtn.click();
-      await sleep(1500);
+      await sleep(1800);
     }
 
-    const finalDoc = frame.contentDocument || activeDoc;
-    const enrichBtn = Array.from(finalDoc.querySelectorAll('button, a'))
-      .find(el => getControlLabel(el).includes('اختر الإثراء') || getControlLabel(el).includes('اختيار الإثراء'));
+    const enrichBtn = await waitForButtonInDoc(getFrameDoc, ['اختر الإثراء', 'اختيار الإثراء', 'اختر اثراء'], 3500);
     if (enrichBtn) {
       enrichBtn.click();
-      await sleep(800);
+      await sleep(900);
     }
 
-    // الخطوة 5/5: الضغط على «حفظ وإنهاء»
-    const saveBtn = Array.from(finalDoc.querySelectorAll('button, a, input[type="submit"]'))
-      .find(el => {
-        const t = getControlLabel(el);
-        return t.includes('حفظ وإنهاء') || t.includes('حفظ ومتابعة') || t.includes('حفظ الدرس') || t === 'حفظ';
-      });
+    // 5/5: انتظار ذكي لزر الحفظ لمدة تصل إلى 8 ثوانٍ
+    const saveBtn = await waitForButtonInDoc(
+      getFrameDoc,
+      ['حفظ وإنهاء', 'حفظ ومتابعة', 'حفظ الدرس', 'حفظ التغييرات', 'اعتماد', 'حفظ'],
+      8000
+    );
     if (saveBtn) {
       saveBtn.click();
-      await sleep(1000);
+      await sleep(1200);
       setSlotProgress(slot.id, 5, 5, '✓ محضرة', true);
     } else {
       setSlotProgress(slot.id, 4, 5, 'تعذر إيجاد زر الحفظ', false, true);
@@ -670,12 +724,12 @@
 
     app.innerHTML = `
       <div id="sa-v51-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.0</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.1</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.0</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.1</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
@@ -686,10 +740,11 @@
           <button id="sa-tab-tools-btn" data-action="switch-tab" data-tab="tools" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12px;cursor:pointer;">🛠️ أدوات مدرستي</button>
         </div>
         <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:8px;padding:9px 12px;overflow-y:auto;flex:1;">
-          <div style="display:flex;justify-content:center;align-items:center;gap:14px;background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_BDR};border-radius:12px;padding:7px;">
-            <button data-action="nav-prev" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:9px;font-size:19px;font-weight:bold;cursor:pointer;">›</button>
-            <div id="sa-period-range-text" style="font-weight:bold;font-size:13.5px;color:${C_GREEN_DARK};direction:ltr;">—</div>
-            <button data-action="nav-next" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:9px;font-size:19px;font-weight:bold;cursor:pointer;">‹</button>
+          <!-- ✅ السهم الأيمن يتجه للخارج يميناً (السابق) والأيسر يتجه للخارج يساراً (التالي) والتاريخ RTL صحيح -->
+          <div style="display:flex;justify-content:center;align-items:center;gap:14px;background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_BDR};border-radius:12px;padding:7px;direction:rtl;">
+            <button data-action="nav-prev" title="الأسبوع السابق" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:9px;font-size:17px;font-weight:bold;cursor:pointer;">→</button>
+            <div id="sa-period-range-text" style="font-weight:bold;font-size:13.5px;color:${C_GREEN_DARK};direction:rtl;">—</div>
+            <button data-action="nav-next" title="الأسبوع التالي" type="button" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};width:34px;height:34px;border-radius:9px;font-size:17px;font-weight:bold;cursor:pointer;">←</button>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
             <div id="sa-schedule-stats" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
@@ -793,7 +848,7 @@
           if (u) location.href = u;
         }
       } catch (err) {
-        console.error('[SmartAttendance 55.0]', err);
+        console.error('[SmartAttendance 55.1]', err);
         showToast('حدث خطأ غير متوقع', 'error');
       }
     });
