@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      63.4
+// @version      63.5
 // @description  تحضير الطلاب آلياً من منصة مدرستي: جدول أسبوعي (5 أعمدة)، تنفيذ في الخلفية، استيراد الطلاب، استبعاد الغائبين، ودعم نافذة سبب التأخير، مع فحص لحظي لحالة التحضير الفعلية (حفظ / إرسال للموافقة / عودة).
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
@@ -358,6 +358,9 @@
   }
   // حالة الطالب الفعلية في مدرستي: present | absent | none | unknown
   function platformStatus(tr) {
+    try { return platformStatusRaw(tr); } catch (e) { console.warn('[تحضير] platformStatus', e); return 'none'; }
+  }
+  function platformStatusRaw(tr) {
     const sel = [...tr.querySelectorAll('select')].find(x => [...x.options].some(o => /حاضر|غائب/.test(compact(o.text))));
     if (sel) {
       const o = sel.options[sel.selectedIndex], t = compact(o ? o.text : '');
@@ -500,7 +503,15 @@
   async function worker() {
     if (workerRunning) return;
     workerRunning = true;
-    try { await workerStep(); } catch (e) { console.warn('[تحضير]', e); } finally { workerRunning = false; }
+    try { await workerStep(); }
+    catch (e) {
+      console.error('[تحضير] خطأ في العامل', e);
+      const ph = getPhase();
+      if (ph && ['opening_slot', 'probing', 'loading_students'].includes(ph.p)) {
+        setPhase(null);
+        try { showOverlay('importfail', 'حدث خطأ برمجي أثناء المعالجة: ' + ((e && e.message) || e)); } catch (e2) { console.error(e2); }
+      }
+    } finally { workerRunning = false; }
   }
 
   async function workerStep() {
@@ -561,22 +572,64 @@
 
     // loading_students
     const rows = getStudentRows();
+    const info = `${pageDiag()}، صفوف مقروءة: ${rows.length}`;
+    if (info !== lastLoadHint) { lastLoadHint = info; showOverlay('loading', '3/3 — جاري قراءة جدول الطلاب في مدرستي... (' + info + ')'); }
     if (!rows.length) {
-      const hint = pageDiag();
-      if (hint !== lastLoadHint) { lastLoadHint = hint; showOverlay('loading', '3/3 — جاري انتظار جدول الطلاب في مدرستي... (' + hint + ')'); }
       if (age > 6000 && !retriedOpen) { retriedOpen = true; const bt = findBtn(['الحضور والتحفيز']); if (bt) strongClick(bt); }
       if (age > 18000) { setPhase(null); showOverlay('importfail', 'لم أستطع قراءة قائمة الطلاب من الصفحة.'); }
       return;
     }
-    await sleep(500);
-    students = getStudentRows().map((r, i) => ({ index: i + 1, name: r.name, present: platformStatus(r.tr) !== 'absent' }));
-    lastLoadHint = ''; retriedOpen = false;
-    setPhase('ready', 1800e3);
-    showOverlay('ready');
-    toast(`تم استيراد ${students.length} طالب ✓`, 'success');
+    if (rows.length !== lastRowCount) { lastRowCount = rows.length; stableTicks = 0; return; } // ننتظر ثبات العدد
+    if (++stableTicks < 1) return;
+    importRows();
   }
 
-  let lastLoadHint = '', retriedOpen = false;
+  function platformCounts() {
+    const t = pageText();
+    const g = w => { const m = t.match(new RegExp('(\\d+)\\s*' + w)) || t.match(new RegExp(w + '\\s*:?\\s*(\\d+)')); return m ? +m[1] : null; };
+    return { p: g('حاضر'), a: g('غائب') };
+  }
+  function importRows() {
+    const rows = getStudentRows();
+    students = rows.map((r, i) => ({ index: i + 1, name: r.name, present: platformStatus(r.tr) !== 'absent' }));
+    lastLoadHint = ''; retriedOpen = false; lastRowCount = -1; stableTicks = 0;
+    setPhase('ready', 1800e3);
+    showOverlay('ready');
+    const c = platformCounts(), tot = c.p !== null && c.a !== null ? c.p + c.a : null;
+    if (tot !== null && tot !== students.length) toast(`تنبيه: مدرستي تعرض ${tot} طالباً والأداة قرأت ${students.length}`, 'warn');
+    else toast(`تم استيراد ${students.length} طالب ✓`, 'success');
+  }
+  // استيراد مباشر من أي صفحة تحضير مفتوحة (لا يعتمد على مسار الخلفية)
+  function matchSlotFromPage() {
+    const t = pageText();
+    const dm = t.match(/(الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس)\s*[،,]?\s*(?:14\d\d|\d{4})/);
+    const day = WEEK_DAYS.find(d => d.match.some(m => (dm ? dm[1] : t).includes(m)));
+    const pm = t.match(/الحصة\s+(?:الأولى|الاولى|الثانية|الثالثة|الرابعة|الخامسة|السادسة|السابعة|الثامنة|\d+)/);
+    const order = pm ? periodOrderOf(pm[0]) : 99;
+    let sl = day && slots.find(x => x.dayName === day.key && x.periodOrder === order);
+    if (!sl) sl = { id: `manual_${day ? day.key : 'x'}_${order}`, dayName: day ? day.key : '—', periodNum: pm ? pm[0] : 'حصة', periodOrder: order, subjectName: 'الحصة المفتوحة', gradeName: '—', sectionCode: '—', studentsAttended: false };
+    return sl;
+  }
+  function importNow() {
+    if (busy) return;
+    try {
+      if (!getStudentRows().length) { showOverlay('importfail', 'لا توجد قائمة طلاب ظاهرة في هذه الصفحة. افتح صفحة «الحضور والتحفيز» لحصة ثم اضغط استيراد.'); return; }
+      currentSlot = matchSlotFromPage();
+      store.set(K.slotId, currentSlot.id, 600e3);
+      store.set(K.wk, weekId(), 900e3);
+      importRows();
+    } catch (e) {
+      console.error('[تحضير] importNow', e);
+      showOverlay('importfail', 'حدث خطأ برمجي أثناء الاستيراد: ' + ((e && e.message) || e));
+    }
+  }
+  const ovOpen = () => Boolean($('ov')) && $('ov').style.display === 'flex';
+  function syncImportBtn() {
+    const show = !getPhase() && !busy && !ovOpen() && isAttendance() && getStudentRows().length > 0;
+    [['miniImport', 'inline-block'], ['pagebar', 'flex']].forEach(([id, d]) => { const el = $(id); if (el) el.style.display = show ? d : 'none'; });
+  }
+
+  let lastLoadHint = '', retriedOpen = false, lastRowCount = -1, stableTicks = 0;
   function pageDiag() {
     return `جداول: ${document.querySelectorAll('table').length}، أزرار «حاضر»: ${statusButtons().length}، صفحة التحضير: ${isAttendance() ? 'نعم' : 'لا'}`;
   }
@@ -872,9 +925,9 @@
       df.innerHTML = (bad.length ? '' : '<button class="btn" data-a="submit">② تأكيد وإرسال إلى مدرستي الآن</button>') + '<button class="btn gray" data-a="back">↩ تعديل</button>' + close;
       stage = 'confirm'; confirmAt = Date.now();
     } else if (m === 'importfail') {
-      const btns = collectButtons().map(el => norm(label(el))).slice(0, 14).join(' • ');
+      let btns = ''; try { btns = collectButtons().map(el => norm(label(el))).slice(0, 14).join(' • '); } catch (e) {}
       db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><p style="font-size:12px;color:#475569;margin:0 0 6px">${esc(pageDiag())}</p><p style="font-size:11.5px;color:#475569;margin:0">الأزرار الظاهرة: ${esc(btns || '—')}</p>`;
-      df.innerHTML = '<button class="btn" data-a="retry">↻ إعادة استيراد الطلاب</button>' + close;
+      df.innerHTML = '<button class="btn" data-a="importnow">📥 استيراد مباشر من الصفحة</button><button class="btn gray" data-a="retry">↻ إعادة المحاولة</button>' + close;
     } else if (m === 'diag') {
       db.innerHTML = `<div class="warn">⚠️ ${esc(msg || '')}</div><div>${diagBtns.map((el, i) => `<button class="btn sm gray" style="margin:3px" data-a="pick" data-i="${i}">${esc(norm(label(el)))}</button>`).join('') || '<div class="msg">لا توجد أزرار ظاهرة.</div>'}</div>`;
       df.innerHTML = '<button class="btn" data-a="resubmit">↻ إعادة المحاولة</button>' + close;
@@ -1008,6 +1061,7 @@
     }
     else if (a === 'resubmit') { stage = 'sending'; submit(''); }
     else if (a === 'pick') submitPicked(+t.dataset.i);
+    else if (a === 'importnow') importNow();
     else if (a === 'retry') { lastLoadHint = ''; retriedOpen = false; setPhase('loading_students'); showOverlay('loading', '3/3 — جاري إعادة استيراد الطلاب...'); }
     else if (a === 'late') {
       const v = ($('late') || {}).value;
@@ -1025,11 +1079,12 @@
     root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${CSS}</style>
       <div class="app">
-        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.4</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
+        <div class="mini" id="mini" data-a="expand"><div><b>تحضير الطلاب — 63.5</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="btn sm" id="miniImport" style="display:none;background:#fde68a;color:#78350f" data-a="importnow">📥 استيراد الطلاب</button><button class="btn sm" style="background:#fff;color:#065f46" data-a="expand">+ فتح</button></div>
         <div class="full" id="full">
-          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.4</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
+          <div class="hd"><div><b>أداة تحضير الطلاب الذكية — 63.5</b><small>تصميم: عبد الرحمن الثقفي</small></div><button class="x" data-a="min">—</button></div>
           <div class="bar"><i id="prog"></i></div>
           <div class="body">
+            <div class="row" id="pagebar" style="display:none;background:#fffbeb;border:1.5px solid #fcd34d;border-radius:12px;padding:8px 12px;color:#92400e;font-weight:bold;font-size:13px"><span>📄 صفحة تحضير مفتوحة في مدرستي — يمكنك استيراد طلابها مباشرة</span><button class="btn sm" data-a="importnow">📥 استيراد الطلاب من هذه الصفحة</button></div>
             <div class="nav"><button data-a="prev" title="الأسبوع السابق">→</button><span id="range">—</span><button data-a="next" title="الأسبوع التالي">←</button></div>
             <div class="row"><div id="stats"></div><button class="btn sm" data-a="sync">🔄 تحديث الجدول</button></div>
             <div class="grid" id="wrap"></div>
@@ -1043,7 +1098,7 @@
     mounted = true;
     syncMode();
     render(true);
-    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.4');
+    toast('✓ تم تشغيل أداة تحضير الطلاب — 63.5');
   }
 
   /* ───────────── التشغيل ───────────── */
@@ -1053,11 +1108,13 @@
       tick++;
       if (!document.getElementById(HOST_ID)) { mounted = false; mount(); }
       if (!mounted) return;
-      syncMode();
-      autoOpenSchedule();
-      if (isTimetable()) { store.set(K.url, location.href, 24 * 3600e3); alignWeek(); if (tick % 3 === 0 || !slots.length) scrapeSchedule(); }
-      worker();
-      if ((getPhase() || {}).p === 'ready' && !busy && tick % 2 === 0) pullFromPlatform();
+      const safe = f => { try { f(); } catch (e) { console.warn('[تحضير]', e); } };
+      safe(syncMode);
+      safe(autoOpenSchedule);
+      safe(() => { if (isTimetable()) { store.set(K.url, location.href, 24 * 3600e3); alignWeek(); if (tick % 3 === 0 || !slots.length) scrapeSchedule(); } });
+      safe(worker);
+      safe(() => { if ((getPhase() || {}).p === 'ready' && !busy && tick % 2 === 0) pullFromPlatform(); });
+      if (tick % 2 === 0) safe(syncImportBtn);
     } catch (e) { console.warn('[تحضير]', e); }
   }, 1000);
 })();
