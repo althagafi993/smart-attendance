@@ -1,12 +1,11 @@
 // ==UserScript==
 // @name         أداة تحضير الطلاب الذكية - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      56.3
-// @description  الإصدار 56.3: ضمان الظهور التام على الكمبيوتر وإيدج أندرويد وKiwi — مخصص بالكامل لتحضير الطلاب فقط مع شارة خضراء مميزة للحصص المحضرة.
+// @version      56.4
+// @description  الإصدار 56.4: مخصص بالكامل لتحضير الطلاب فقط — ظهور مضمون 100%، تصغير قبل اختيار المدرسة، فتح تلقائي للجدول، وتنقل فعلي بين الأسابيع.
 // @author       عبد الرحمن الثقفي
 // @match        *://*.madrasati.sa/*
 // @match        *://madrasati.sa/*
-// @match        *://schools.madrasati.sa/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -14,14 +13,9 @@
 (function () {
   'use strict';
 
-  // تجاهل الإطارات الفرعية الصغيرة
   if (window.top !== window.self) return;
 
-  // إزالة أي واجهة قديمة من نسخ سابقة
-  ['sa-v51-app', 'sa-v56-app'].forEach(id => {
-    const oldEl = document.getElementById(id);
-    if (oldEl && oldEl.getAttribute('data-ver') !== '56.3') oldEl.remove();
-  });
+  const APP_ID = 'sa-v564-app';
 
   const C_GREEN_DARK  = '#065f46';
   const C_GREEN_MAIN  = '#059669';
@@ -186,7 +180,7 @@
 
   function findScheduleIconOrLink() {
     return Array.from(document.querySelectorAll('a, button')).find(el => {
-      if (el.closest('#sa-v56-app') || !isElementVisible(el)) return false;
+      if (el.closest('#' + APP_ID) || !isElementVisible(el)) return false;
       const t = compactArabic(getControlLabel(el));
       return t.includes('الجدولالمدرسي') || t.includes('الجدولالدراسي');
     }) || null;
@@ -215,19 +209,19 @@
   function findBtn(keywords, rootDoc = document) {
     const normKeys = keywords.map(compactArabic);
     return Array.from(rootDoc.querySelectorAll('button, a, input[type="submit"], input[type="button"]')).find(el => {
-      if (el.closest && el.closest('#sa-v56-app')) return false;
+      if (el.closest && el.closest('#' + APP_ID)) return false;
       if (!isElementVisible(el)) return false;
       const t = compactArabic(getControlLabel(el));
       return normKeys.some(k => t === k || t.includes(k));
     }) || null;
   }
 
-  const LIVE_SLOTS_KEY      = 'sa_v563_live_slots';
-  const WEEK_OFFSET_KEY     = 'sa_v563_week_offset';
-  const MANUAL_LOCK_KEY     = 'sa_v563_manual_lock';
-  const CURRENT_SLOT_ID_KEY = 'sa_v563_current_slot_id';
-  const AUTO_NAV_KEY        = 'sa_v563_did_auto_nav_sched';
-  const ATTENDANCE_BUSY_KEY = 'sa_v563_att_busy';
+  const LIVE_SLOTS_KEY      = 'sa_v564_live_slots';
+  const WEEK_OFFSET_KEY     = 'sa_v564_week_offset';
+  const MANUAL_LOCK_KEY     = 'sa_v564_manual_lock';
+  const CURRENT_SLOT_ID_KEY = 'sa_v564_current_slot_id';
+  const AUTO_NAV_KEY        = 'sa_v564_did_auto_nav_sched';
+  const ATTENDANCE_BUSY_KEY = 'sa_v564_att_busy';
 
   const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
   let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
@@ -264,7 +258,7 @@
     if (!slot) return null;
     const daysKeywords = ['الأحد', 'الاحد', 'الإثنين', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الاربعاء', 'الخميس'];
     for (const tbl of document.querySelectorAll('table')) {
-      if (tbl.closest('#sa-v56-app')) continue;
+      if (tbl.closest('#' + APP_ID)) continue;
       if (daysKeywords.filter(d => (tbl.innerText || '').includes(d)).length < 2) continue;
 
       const headers = Array.from(tbl.querySelectorAll('thead th, thead td, tr:first-child th, tr:first-child td'))
@@ -297,7 +291,7 @@
     const extracted = [];
 
     document.querySelectorAll('table').forEach(tbl => {
-      if (tbl.closest('#sa-v56-app')) continue;
+      if (tbl.closest('#' + APP_ID)) continue;
       if (daysKeywords.filter(d => (tbl.innerText || '').includes(d)).length < 2) return;
 
       const headers = Array.from(tbl.querySelectorAll('thead th, thead td, tr:first-child th, tr:first-child td'))
@@ -388,13 +382,13 @@
       : '.fa-chevron-left, .fa-angle-left, .fa-arrow-left, .mdi-chevron-left';
 
     let target = Array.from(document.querySelectorAll('a, button, span[onclick], div[onclick]')).find(el => {
-      if (el.closest('#sa-v56-app') || !isElementVisible(el)) return false;
+      if (el.closest('#' + APP_ID) || !isElementVisible(el)) return false;
       const combined = `${getControlLabel(el)} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`.toLowerCase();
       return keywords.some(k => combined.includes(k.toLowerCase()));
     });
 
     if (!target) {
-      const iconEl = Array.from(document.querySelectorAll(iconSelectors)).find(el => !el.closest('#sa-v56-app') && isElementVisible(el));
+      const iconEl = Array.from(document.querySelectorAll(iconSelectors)).find(el => !el.closest('#' + APP_ID) && isElementVisible(el));
       if (iconEl) target = iconEl.closest('a, button') || iconEl;
     }
 
@@ -421,9 +415,9 @@
   }
 
   function injectResponsiveStyles() {
-    if (document.getElementById('sa-v56-responsive-styles')) return;
+    if (document.getElementById('sa-v564-styles')) return;
     const style = document.createElement('style');
-    style.id = 'sa-v56-responsive-styles';
+    style.id = 'sa-v564-styles';
     style.textContent = `
       #sa-week-columns-wrap { display:grid !important; grid-template-columns:repeat(5,minmax(0,1fr)) !important; gap:10px !important; width:100% !important; box-sizing:border-box !important; }
       @media (max-width:960px) { #sa-week-columns-wrap { grid-template-columns:repeat(3,minmax(0,1fr)) !important; } }
@@ -493,9 +487,9 @@
   }
 
   function applyUiMode(mode) {
-    const app = document.getElementById('sa-v56-app');
-    const mini = document.getElementById('sa-v56-mini-card');
-    const full = document.getElementById('sa-v56-full-wrap');
+    const app = document.getElementById(APP_ID);
+    const mini = document.getElementById('sa-v564-mini');
+    const full = document.getElementById('sa-v564-full');
     if (!app || !mini || !full) return;
     if (mode === 'minimized') {
       full.style.display = 'none';
@@ -526,26 +520,25 @@
     const parent = document.body || document.documentElement;
     if (!parent) return;
     injectResponsiveStyles();
-    if (document.getElementById('sa-v56-app')) return;
+    if (document.getElementById(APP_ID)) return;
 
     const manualLock = getStageState(MANUAL_LOCK_KEY);
     const startFull = manualLock ? (manualLock === 'full') : isTeacherDashboardReady();
 
     const app = document.createElement('div');
-    app.id = 'sa-v56-app';
-    app.setAttribute('data-ver', '56.3');
+    app.id = APP_ID;
     app.style.cssText = startFull
       ? `position:fixed!important;top:1dvh;left:1vw;right:1vw;bottom:1dvh;width:98vw;height:98dvh;z-index:2147483647!important;border-radius:16px;background:${C_WHITE};border:2px solid ${C_GREEN_MAIN};box-shadow:0 12px 32px rgba(0,0,0,0.34);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex!important;flex-direction:column;overflow:hidden;`
       : `position:fixed!important;bottom:14px;left:14px;z-index:2147483647!important;border-radius:14px;background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex!important;flex-direction:column;overflow:hidden;`;
 
     app.innerHTML = `
-      <div id="sa-v56-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة تحضير الطلاب 56.3</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+      <div id="sa-v564-mini" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة تحضير الطلاب 56.4</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
-      <div id="sa-v56-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
+      <div id="sa-v564-full" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:11px 18px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:16px;">أداة تحضير الطلاب — 56.3</div><div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:16px;">أداة تحضير الطلاب — 56.4</div><div style="font-size:11px;opacity:0.95;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
