@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      55.6
-// @description  الإصدار 55.6: حل نهائي لتكرار «حفظ و إنهاء» + إضافة إثراء أو واجب واحد على الأقل تلقائياً من قسم «تكليفات الحصة» قبل الحفظ النهائي.
+// @version      55.7
+// @description  الإصدار 55.7: اختيار ذكي وسريع عبر «+ إضافة واجب» ← «⊕ اختيار الواجب» (تجنباً لنموذج إنشاء الإثراء المعقد) ثم العودة وضغط «حفظ و إنهاء» مرة واحدة فقط.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -17,8 +17,8 @@
 (function () {
   'use strict';
 
-  if (window.__SA_55_6_LOADED__) return;
-  window.__SA_55_6_LOADED__ = true;
+  if (window.__SA_55_7_LOADED__) return;
+  window.__SA_55_7_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
   if (!IS_TOP) return;
@@ -205,6 +205,12 @@
     return txt.includes('ربط الدرس بالمحتوى') || txt.includes('المسار التعليمي للحصة');
   }
 
+  // ✅ صفحة «البحث في الواجبات» كما في لقطة الشاشة
+  function isHomeworkPickerPage() {
+    const txt = document.body ? (document.body.innerText || '') : '';
+    return txt.includes('البحث في الواجبات') || txt.includes('اختيار الواجب');
+  }
+
   function isFinalSaveStepPage() {
     const txt = document.body ? (document.body.innerText || '') : '';
     return txt.includes('تكليفات الحصة') || txt.includes('تعليمات المعلم') || txt.includes('معاينة شاشة الطالب');
@@ -215,12 +221,13 @@
     return txt.includes('يتعين عليك إضافة اثراء أو واجب') || txt.includes('لم يكتمل إعداد الدرس');
   }
 
-  const LIVE_SLOTS_KEY        = 'sa_v556_live_slots';
-  const WEEK_OFFSET_KEY       = 'sa_v556_week_offset';
-  const MANUAL_LOCK_KEY       = 'sa_v556_manual_lock';
-  const CURRENT_SLOT_ID_KEY   = 'sa_v556_current_slot_id';
-  const SLOT_PROGRESS_KEY     = 'sa_v556_slot_progress';
-  const AUTO_NAV_KEY          = 'sa_v556_did_auto_nav_sched';
+  const LIVE_SLOTS_KEY        = 'sa_v557_live_slots';
+  const WEEK_OFFSET_KEY       = 'sa_v557_week_offset';
+  const MANUAL_LOCK_KEY       = 'sa_v557_manual_lock';
+  const CURRENT_SLOT_ID_KEY   = 'sa_v557_current_slot_id';
+  const SLOT_PROGRESS_KEY     = 'sa_v557_slot_progress';
+  const AUTO_NAV_KEY          = 'sa_v557_did_auto_nav_sched';
+  const DID_PICK_HW_KEY       = 'sa_v557_did_pick_hw';
 
   const savedOffsetRaw = getStageState(WEEK_OFFSET_KEY);
   let currentWeekOffset = (savedOffsetRaw !== null) ? Number(savedOffsetRaw) : getDefaultWeekOffsetForNextWorkday();
@@ -229,9 +236,6 @@
   let lastScheduleRenderKey = '';
   let didAutoSyncWeekOnce = false;
   let isLessonAutomationBusy = false;
-
-  // ✅ أقفال لمنع التكرار اللانهائي لزر «حفظ و إنهاء»
-  let didTryAddingTask = false;
   let didClickFinalSave = false;
 
   function findBtn(keywords, rootDoc = document) {
@@ -268,7 +272,8 @@
         target.prepared = true;
         setStageState(LIVE_SLOTS_KEY, JSON.stringify(liveSlots));
       }
-      showToast('تم إضافة التكليف والضغط على «حفظ و إنهاء» بنجاح ✓');
+      setStageState(DID_PICK_HW_KEY, null);
+      showToast('تم اختيار الواجب والضغط على «حفظ و إنهاء» بنجاح ✓');
     }
     renderScheduleDashboard(true);
   }
@@ -278,43 +283,46 @@
     return map[slotId] || null;
   }
 
-  // ✅ إضافة أول إثراء أو واجب متاح من قسم «تكليفات الحصة» ثم الضغط على «حفظ و إنهاء» مرة واحدة فقط
-  async function handleFinalSaveStepWithRequiredTask() {
-    if (isLessonAutomationBusy || !isFinalSaveStepPage() || didClickFinalSave) return;
+  // ✅ اختيار أول واجب جاهز مباشرةً عبر زر «اختيار الواجب»
+  async function handleHomeworkPickerPage() {
+    if (isLessonAutomationBusy || !isHomeworkPickerPage()) return;
+    isLessonAutomationBusy = true;
+    const slotId = getStageState(CURRENT_SLOT_ID_KEY) || '';
+    try {
+      const pickHwBtn = findBtn(['اختيار الواجب']);
+      if (pickHwBtn) {
+        setStageState(DID_PICK_HW_KEY, '1');
+        if (slotId) setSlotProgress(slotId, 4, 5, 'اختيار أول واجب جاهز', false, false, true);
+        showToast('تم اختيار الواجب الجاهز من بنك الأسئلة ✓');
+        pickHwBtn.click();
+        await sleep(1400);
+      }
+    } finally {
+      isLessonAutomationBusy = false;
+    }
+  }
+
+  // ✅ في صفحة «تكليفات الحصة» / «تعليمات المعلم»: ابدأ بـ«+ إضافة واجب» أولاً، وبعد العودة اضغط «حفظ و إنهاء» مرة واحدة
+  async function handleFinalSaveStepWithHomework() {
+    if (isLessonAutomationBusy || !isFinalSaveStepPage() || isHomeworkPickerPage() || didClickFinalSave) return;
     isLessonAutomationBusy = true;
     const slotId = getStageState(CURRENT_SLOT_ID_KEY) || '';
 
     try {
+      const pickedHwAlready = getStageState(DID_PICK_HW_KEY) === '1';
       const needsTask = (document.body?.innerText || '').includes('يتعين عليك إضافة إثراء أو واجب') || hasMissingTaskError();
 
-      if (needsTask && !didTryAddingTask) {
-        didTryAddingTask = true;
-        const addBtn = findBtn(['+ إضافة إثراء', 'إضافة إثراء', '+ إضافة واجب', 'إضافة واجب', '+ إضافة نشاط', 'إضافة نشاط']);
-        if (addBtn) {
-          if (slotId) setSlotProgress(slotId, 4, 5, 'إضافة إثراء/واجب تلقائياً', false, false, true);
-          showToast('جاري إضافة إثراء أو واجب تلقائياً...');
-          addBtn.click();
-          await sleep(1600);
-
-          // اختيار أول عنصر متاح داخل القائمة أو النافذة المنبثقة
-          const pickBtn = findBtn(['اختيار', 'اختر', 'إضافة', 'حفظ', 'تعيين']);
-          if (pickBtn) {
-            pickBtn.click();
-            await sleep(1400);
-          } else {
-            const firstCheck = Array.from(document.querySelectorAll('input[type="radio"], input[type="checkbox"]'))
-              .find(el => !el.closest('#sa-v51-app') && isElementVisible(el));
-            if (firstCheck) {
-              firstCheck.click();
-              await sleep(600);
-              const confirmBtn = findBtn(['حفظ', 'إضافة', 'اختيار', 'تأكيد']);
-              if (confirmBtn) { confirmBtn.click(); await sleep(1200); }
-            }
-          }
+      if (needsTask && !pickedHwAlready) {
+        const addHwBtn = findBtn(['+ إضافة واجب', 'إضافة واجب']);
+        if (addHwBtn) {
+          if (slotId) setSlotProgress(slotId, 4, 5, 'فتح بنك الواجبات', false, false, true);
+          showToast('جاري فتح قائمة الواجبات الجاهزة...');
+          addHwBtn.click();
+          await sleep(1400);
+          return;
         }
       }
 
-      // الضغط مرة واحدة فقط على «حفظ و إنهاء»
       const saveFinishBtn = findBtn(['حفظ وإنهاء', 'حفظ و إنهاء']);
       if (saveFinishBtn && !didClickFinalSave) {
         didClickFinalSave = true;
@@ -324,8 +332,8 @@
         await sleep(1400);
 
         if (hasMissingTaskError()) {
-          if (slotId) setSlotProgress(slotId, 4, 5, 'أضف إثراء/واجب يدوياً ثم احفظ', false, true, false);
-          showToast('يرجى اختيار إثراء أو واجب ثم الضغط على «حفظ و إنهاء»', 'warn');
+          if (slotId) setSlotProgress(slotId, 4, 5, 'أضف واجباً يدوياً ثم احفظ', false, true, false);
+          showToast('لم يُضف واجب بعد — اختر واجباً يدوياً ثم اضغط «حفظ و إنهاء»', 'warn');
         } else {
           if (slotId) setSlotProgress(slotId, 5, 5, '✓ محضر', true, false, false);
         }
@@ -394,7 +402,7 @@
   }
 
   function autoOpenSchoolScheduleLink() {
-    if (isTimetablePageActive() || isLessonLinkPage() || isFinalSaveStepPage()) return;
+    if (isTimetablePageActive() || isLessonLinkPage() || isFinalSaveStepPage() || isHomeworkPickerPage()) return;
     if (getStageState(AUTO_NAV_KEY) === '1') return;
 
     const schedLink = findScheduleIconOrLink();
@@ -653,12 +661,12 @@
 
     app.innerHTML = `
       <div id="sa-v51-mini-card" data-action="expand-app" style="display:${startFull ? 'none' : 'flex'};align-items:center;gap:10px;padding:9px 14px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.6</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 55.7</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button data-action="expand-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:${startFull ? 'flex' : 'none'};flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:linear-gradient(135deg,${C_GREEN_MAIN},${C_GREEN_DARK});color:${C_WHITE};padding:10px 16px;display:flex;justify-content:space-between;align-items:center;">
-          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.6</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 55.7</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button data-action="minimize-app" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:10px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="width:100%;height:4px;background:${C_GREEN_SOFT};"><div id="sa-top-week-progress" style="width:0%;height:100%;background:linear-gradient(90deg,${C_GREEN_LIGHT},${C_GREEN_DARK});transition:width 0.35s ease;"></div></div>
@@ -695,7 +703,7 @@
       }
       else if (action === 'clear-progress') {
         setStageState(SLOT_PROGRESS_KEY, '{}');
-        didTryAddingTask = false;
+        setStageState(DID_PICK_HW_KEY, null);
         didClickFinalSave = false;
         renderScheduleDashboard(true);
         showToast('تم التصفير');
@@ -703,7 +711,7 @@
       else if (action === 'prepare-slot') {
         const slot = liveSlots.find(s => s.id === target.getAttribute('data-slot-id'));
         if (!slot) return;
-        didTryAddingTask = false;
+        setStageState(DID_PICK_HW_KEY, null);
         didClickFinalSave = false;
         setStageState(CURRENT_SLOT_ID_KEY, slot.id);
         const liveCell = findLiveCellForSlot(slot);
@@ -738,8 +746,11 @@
       if (isLessonLinkPage()) {
         automateLessonLinkPage();
       }
+      if (isHomeworkPickerPage()) {
+        handleHomeworkPickerPage();
+      }
       if (isFinalSaveStepPage()) {
-        handleFinalSaveStepWithRequiredTask();
+        handleFinalSaveStepWithHomework();
       }
     } catch (e) {}
   }, 900);
