@@ -6,19 +6,22 @@
   <title>أداة تحضير الطلاب الذكية — منصة مدرستي</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
   <style>
     :root {
-      --green-deep: #064e3b;
-      --green-dark: #065f46;
-      --green-main: #059669;
-      --green-glow: #10b981;
-      --green-soft: #ecfdf5;
-      --green-bdr: #a7f3d0;
-      --slate: #1e293b;
-      --muted: #475569;
-      --icon-gray: #64748b;
-      --bg: #f1f5f9;
+      --hero-start: #3e8c7b;
+      --hero-end: #5aa695;
+      --accent-android: #469482;
+      --accent-ios: #4c8c99;
+      --accent-win: #4b8378;
+      --btn-main-start: #3d8b79;
+      --btn-main-end: #57a291;
+      --soft-bg: #f1f7f5;
+      --soft-border: #c6e0d9;
+      --text-main: #243b37;
+      --text-muted: #526864;
+      --icon-gray: #7b8f8b;
+      --page-bg: #f6f9f8;
     }
 
     * {
@@ -30,10 +33,10 @@
 
     body {
       background:
-        radial-gradient(circle at 12% 10%, rgba(16, 185, 129, 0.12), transparent 40%),
-        radial-gradient(circle at 88% 90%, rgba(5, 150, 105, 0.1), transparent 40%),
-        var(--bg);
-      color: var(--slate);
+        radial-gradient(circle at 12% 10%, rgba(90, 166, 149, 0.10), transparent 42%),
+        radial-gradient(circle at 88% 90%, rgba(76, 140, 153, 0.08), transparent 42%),
+        var(--page-bg);
+      color: var(--text-main);
       line-height: 1.7;
       padding: 28px 16px 40px;
       min-height: 100vh;
@@ -45,12 +48,12 @@
     }
 
     .hero {
-      background: linear-gradient(135deg, var(--green-main), var(--green-deep));
+      background: linear-gradient(135deg, var(--hero-start), var(--hero-end));
       color: #fff;
       padding: 30px 24px 26px;
       border-radius: 34px;
       text-align: center;
-      box-shadow: 0 18px 36px -10px rgba(6, 78, 59, 0.35);
+      box-shadow: 0 14px 30px -10px rgba(62, 140, 123, 0.28);
       margin-bottom: 24px;
       position: relative;
       overflow: hidden;
@@ -62,18 +65,18 @@
       inset: -40% -20% auto auto;
       width: 240px;
       height: 240px;
-      background: radial-gradient(circle, rgba(255,255,255,0.16), transparent 68%);
+      background: radial-gradient(circle, rgba(255,255,255,0.18), transparent 68%);
       border-radius: 50%;
       pointer-events: none;
     }
 
     .hero h1 {
-      font-family: 'Aref Ruqaa', serif;
-      font-size: clamp(28px, 5vw, 38px);
-      font-weight: 700;
+      font-family: 'Cairo', sans-serif;
+      font-size: clamp(24px, 4.6vw, 32px);
+      font-weight: 800;
       line-height: 1.4;
-      margin-bottom: 8px;
-      letter-spacing: 0.2px;
+      margin-bottom: 6px;
+      letter-spacing: -0.2px;
     }
 
     .hero .subtitle {
@@ -86,8 +89,8 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: rgba(255, 255, 255, 0.16);
-      border: 1px solid rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.20);
+      border: 1px solid rgba(255, 255, 255, 0.36);
       color: #fff;
       padding: 6px 20px;
       border-radius: 999px;
@@ -97,10 +100,10 @@
     }
 
     .step-title {
-      font-family: 'Aref Ruqaa', serif;
-      font-size: 22px;
+      font-family: 'Cairo', sans-serif;
+      font-size: 19px;
       font-weight: 700;
-      color: var(--green-dark);
+      color: var(--text-main);
       margin-bottom: 14px;
       text-align: center;
     }
@@ -114,13 +117,14 @@
 
     .os-btn {
       background: #ffffff;
-      border: 1.5px solid #e2e8f0;
+      border: 1.5px solid #dce6e3;
       border-radius: 999px;
       padding: 14px 12px;
       text-align: center;
       cursor: pointer;
       transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-      color: var(--muted);
+      color: var(--text-muted);
+      font-family: 'Cairo', sans-serif;
       font-weight: 700;
       font-size: 14px;
       display: flex;
@@ -128,7 +132,7 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 4px 12px rgba(36, 59, 55, 0.04);
     }
 
     .os-btn svg {
@@ -139,22 +143,36 @@
     }
 
     .os-btn:hover {
-      border-color: var(--green-bdr);
-      background: var(--green-soft);
-      color: var(--green-dark);
+      border-color: var(--soft-border);
+      background: var(--soft-bg);
+      color: var(--text-main);
       transform: translateY(-2px);
     }
 
     .os-btn:hover svg {
-      fill: var(--green-main);
+      fill: var(--hero-start);
     }
 
+    /* تفاوت التدرج اللوني بين أيقونات الأقسام عند التحديد */
     .os-btn.active {
       border-color: transparent;
-      background: linear-gradient(135deg, var(--green-main), var(--green-dark));
       color: #ffffff;
-      box-shadow: 0 10px 22px -6px rgba(5, 150, 105, 0.45);
       transform: translateY(-1px);
+    }
+
+    .os-btn[data-os="android"].active {
+      background: linear-gradient(135deg, #439280, #62ad9c);
+      box-shadow: 0 10px 20px -6px rgba(67, 146, 128, 0.36);
+    }
+
+    .os-btn[data-os="ios"].active {
+      background: linear-gradient(135deg, #468694, #65a2b0);
+      box-shadow: 0 10px 20px -6px rgba(70, 134, 148, 0.36);
+    }
+
+    .os-btn[data-os="win"].active {
+      background: linear-gradient(135deg, #487d72, #689c91);
+      box-shadow: 0 10px 20px -6px rgba(72, 125, 114, 0.36);
     }
 
     .os-btn.active svg {
@@ -165,11 +183,11 @@
     .panel {
       display: none;
       background: #ffffff;
-      border: 1.5px solid var(--green-bdr);
+      border: 1.5px solid var(--soft-border);
       border-radius: 28px;
       padding: 20px 22px;
       margin-bottom: 20px;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+      box-shadow: 0 8px 22px rgba(36, 59, 55, 0.04);
       animation: fadeUp 0.25s ease;
     }
 
@@ -184,9 +202,7 @@
 
     .badge {
       display: inline-block;
-      background: var(--green-soft);
-      color: var(--green-dark);
-      border: 1px solid var(--green-bdr);
+      font-family: 'Cairo', sans-serif;
       font-size: 12px;
       font-weight: 700;
       padding: 4px 14px;
@@ -194,10 +210,22 @@
       margin-bottom: 12px;
     }
 
+    #panel-android .badge {
+      background: #ecf6f3;
+      color: #357566;
+      border: 1px solid #c3e0d9;
+    }
+
+    #panel-ios .badge {
+      background: #edf5f7;
+      color: #386c78;
+      border: 1px solid #c2dce2;
+    }
+
     .panel ol {
       padding-right: 22px;
       font-size: 14.5px;
-      color: var(--muted);
+      color: var(--text-muted);
     }
 
     .panel li {
@@ -205,8 +233,8 @@
     }
 
     .panel code {
-      background: var(--green-soft);
-      color: var(--green-dark);
+      background: var(--soft-bg);
+      color: var(--text-main);
       padding: 1px 8px;
       border-radius: 999px;
       font-size: 13px;
@@ -225,9 +253,9 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      background: var(--green-soft);
-      color: var(--green-dark);
-      border: 1px solid var(--green-bdr);
+      background: var(--soft-bg);
+      color: #336b5f;
+      border: 1px solid var(--soft-border);
       padding: 8px 18px;
       border-radius: 999px;
       font-size: 13px;
@@ -236,22 +264,39 @@
       transition: all 0.2s ease;
     }
 
+    #panel-ios .btn-link {
+      background: #edf5f7;
+      color: #356773;
+      border-color: #c2dce2;
+    }
+
+    #panel-win .btn-link {
+      background: #eff5f4;
+      color: #39655c;
+      border-color: #c7dad6;
+    }
+
     .btn-link:hover {
-      background: var(--green-main);
+      background: var(--hero-start);
       color: #fff;
-      border-color: var(--green-main);
+      border-color: var(--hero-start);
+    }
+
+    #panel-ios .btn-link:hover {
+      background: var(--accent-ios);
+      border-color: var(--accent-ios);
     }
 
     .bottom-actions {
       background: #ffffff;
-      border: 1.5px solid #e2e8f0;
+      border: 1.5px solid #e0e8e6;
       border-radius: 30px;
       padding: 22px 20px;
       text-align: center;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 10px 26px rgba(36, 59, 55, 0.05);
     }
 
     .btn-primary {
@@ -260,20 +305,21 @@
       justify-content: center;
       gap: 10px;
       width: 100%;
-      background: linear-gradient(135deg, var(--green-main), var(--green-deep));
+      background: linear-gradient(135deg, var(--btn-main-start), var(--btn-main-end));
       color: #fff;
       padding: 15px 24px;
       border-radius: 999px;
-      font-weight: 800;
+      font-family: 'Cairo', sans-serif;
+      font-weight: 700;
       font-size: 16px;
       text-decoration: none;
-      box-shadow: 0 12px 24px -8px rgba(5, 150, 105, 0.5);
+      box-shadow: 0 10px 22px -8px rgba(61, 139, 121, 0.42);
       transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
 
     .btn-primary:hover {
       transform: translateY(-2px);
-      box-shadow: 0 16px 28px -8px rgba(5, 150, 105, 0.6);
+      box-shadow: 0 14px 26px -8px rgba(61, 139, 121, 0.50);
     }
 
     .btn-primary svg {
@@ -288,11 +334,12 @@
       justify-content: center;
       gap: 10px;
       width: 100%;
-      background: var(--green-soft);
-      color: var(--green-dark);
-      border: 1.5px solid var(--green-main);
+      background: #eff6f5;
+      color: #356c60;
+      border: 1.5px solid #a8cfc6;
       padding: 13px 24px;
       border-radius: 999px;
+      font-family: 'Cairo', sans-serif;
       font-weight: 700;
       font-size: 15px;
       text-decoration: none;
@@ -300,7 +347,7 @@
     }
 
     .btn-secondary:hover {
-      background: #d1fae5;
+      background: #e1efec;
       transform: translateY(-1px);
     }
 
@@ -338,21 +385,21 @@
 
     <div class="step-title">١. اختر نوع جهازك لتجهيز ملحق التشغيل</div>
     <div class="os-grid">
-      <button class="os-btn active" onclick="showOS('android', this)" type="button">
+      <button class="os-btn active" data-os="android" onclick="showOS('android', this)" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67c-.19-.29-.58-.38-.87-.2-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/>
         </svg>
         أندرويد
       </button>
 
-      <button class="os-btn" onclick="showOS('ios', this)" type="button">
+      <button class="os-btn" data-os="ios" onclick="showOS('ios', this)" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.07.62-2.74 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.1-.52 2.74-1.3z"/>
         </svg>
         آيفون
       </button>
 
-      <button class="os-btn" onclick="showOS('win', this)" type="button">
+      <button class="os-btn" data-os="win" onclick="showOS('win', this)" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 5.5l7.5-1.1v7.2H3V5.5zm8.6-1.2L21 3v8.6h-9.4V4.3zM3 12.7h7.5v7.1L3 18.7v-6zm8.6 0H21V21l-9.4-1.3v-7z"/>
         </svg>
