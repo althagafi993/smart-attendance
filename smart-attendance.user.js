@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         أداة التحضير الذكي الشاملة - منصة مدرستي
 // @namespace    https://althagafi993.github.io/smart-attendance/
-// @version      53.4
-// @description  الإصدار 53.4: حل جذري لتعارض تاريخ الأسبوع (منع فتح حصة الأسبوع الماضي) + استوديو إعداد الدرس الآلي (استخراج المسار والدروس والإثراءات والواجبات من داخل المنصة).
+// @version      53.5
+// @description  الإصدار 53.5: إرجاع كامل لكل الأدوات والأيقونات والتفاعلات (أدوات مدرستي، رصد الحضور، الإطارات) + التنقل بين الأسابيع + حماية تطابق التاريخ + استوديو إعداد الدرس الآلي.
 // @author       عبد الرحمن الثقفي
 // @match        https://*.madrasati.sa/*
 // @match        https://madrasati.sa/*
@@ -21,8 +21,9 @@
   window.__SA_52_LOADED__ = true;
 
   const IS_TOP = (window.top === window.self);
-  if (IS_TOP) console.log('[SmartAttendance 53.4] Script started on:', location.href);
+  if (IS_TOP) console.log('[SmartAttendance 53.5] Script started on:', location.href);
 
+  // الألوان الرسمية المعتمدة (الأخضر والأبيض فقط + الأحمر للسلبي/الخطأ/الغياب)
   const C_GREEN_DARK  = '#0a6847';
   const C_GREEN_MAIN  = '#0d7a52';
   const C_GREEN_SOFT  = '#ecfdf5';
@@ -32,6 +33,16 @@
   const C_RED_DARK    = '#991b1b';
   const C_RED_SOFT    = '#fef2f2';
   const C_RED_BDR     = '#fca5a5';
+
+  const NAME_BLACKLIST = [
+    'اسم الطالب', 'حالة الحضور', 'الحضور والغياب', 'حاضر', 'حضور', 'غائب', 'غياب', 'متأخر', 'غائب بعذر',
+    'الإجراءات', 'رصد الغياب', 'رصد الحضور', 'حفظ', 'طباعة الدرس', 'الحضور والتحفيز', 'مشاهدة تفاصيل الدرس',
+    'الرقم الأكاديمي', 'رقم الهوية', 'الصف', 'الفصل', 'ملاحظات', 'الدرجة', 'السلوك', 'المشاركة',
+    'اختر الحالة', 'لم يرصد', 'تم الرصد', 'تحديد الكل', 'عرض الكل', 'نقاط التحفيز', 'إضافة ملاحظة',
+    'الجدول الدراسي', 'المقررات والمصادر', 'الواجبات', 'الاختبارات', 'الإثراءات', 'التقارير والإحصائيات',
+    'وزارة التعليم', 'منصة مدرستي', 'العودة إلى', 'الصفحة الرئيسية', 'إدارة الحصص', 'تعديل محتويات الدرس',
+    'حذف الدرس', 'الخطط الدراسية', 'بنك الأسئلة', 'المسارات التعليمية', 'التواصل المجتمعي', 'غرفة المعلمين'
+  ];
 
   const ALL_SAUDI_SUBJECTS = [
     "الرياضيات", "الرياضيات 1", "الرياضيات 2", "الرياضيات 3",
@@ -116,6 +127,11 @@
       const schoolParam = urlObj.searchParams.get('schoolId') || urlObj.searchParams.get('SchoolId') || urlObj.searchParams.get('sid') || '';
       if (schoolParam) parts.push(`id:${schoolParam}`);
       parts.push(`h:${urlObj.hostname.toLowerCase()}`);
+
+      const headerEl = document.querySelector('header, nav, .navbar, .school-name, [class*="school" i], [id*="school" i]');
+      const headerText = headerEl ? (headerEl.innerText || '').replace(/\s+/g, ' ').trim() : '';
+      const stageMatch = headerText.match(/(المرحلة\s*(?:الابتدائية|المتوسطة|الثانوية)|ابتدائية|متوسطة|ثانوية|مدرسة\s+[\u0600-\u06FF\s]{3,35})/);
+      if (stageMatch) parts.push(`s:${stageMatch[0].trim().replace(/\s+/g, '_')}`);
       return parts.join('|').slice(0, 120);
     } catch (e) { return `h:${location.hostname}`; }
   }
@@ -144,7 +160,8 @@
     for (const item of map) {
       if (item.k.some(word => periodText.includes(word))) return item.n;
     }
-    return 99;
+    const digit = periodText.match(/\d+/);
+    return digit ? Number(digit[0]) : 99;
   }
 
   function getControlLabel(el) {
@@ -185,26 +202,45 @@
       #sa-week-columns-wrap {
         display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
         gap: 8px !important; width: 100% !important; box-sizing: border-box !important;
+        overflow-x: hidden !important; align-items: stretch !important;
       }
       #sa-week-columns-wrap.sa-daily-mode { grid-template-columns: 1fr !important; }
       @media (max-width: 960px) { #sa-week-columns-wrap:not(.sa-daily-mode) { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
       @media (max-width: 680px) { #sa-week-columns-wrap:not(.sa-daily-mode) { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
       @media (max-width: 440px) { #sa-week-columns-wrap:not(.sa-daily-mode) { grid-template-columns: 1fr !important; } }
-      .sa-day-column { min-width: 0 !important; width: 100% !important; box-sizing: border-box !important; }
+      .sa-day-column { min-width: 0 !important; width: 100% !important; box-sizing: border-box !important; word-break: break-word !important; }
 
-      .sa-tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 7px; width: 100%; }
-      .sa-tool-tile { border-radius: 11px; padding: 10px 6px; font-weight: bold; font-size: 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; text-align: center; }
+      .sa-tools-grid {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr));
+        gap: 7px; width: 100%; box-sizing: border-box;
+      }
+      .sa-tool-tile {
+        border-radius: 11px; padding: 10px 6px; font-weight: bold;
+        font-size: 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center;
+        justify-content: center; gap: 5px; text-align: center;
+        transition: transform 0.12s ease; touch-action: manipulation; line-height: 1.3;
+        box-shadow: 0 2px 6px rgba(10,104,71,0.08);
+      }
+      .sa-tool-tile:active { transform: scale(0.96); }
       .sa-tool-tile.sa-tile-green { background: ${C_GREEN_MAIN}; color: ${C_WHITE}; border: 1.5px solid ${C_GREEN_DARK}; }
       .sa-tool-tile.sa-tile-white { background: ${C_WHITE}; color: ${C_GREEN_DARK}; border: 1.5px solid ${C_GREEN_MAIN}; }
-      .sa-tools-section-title { font-size: 12px; font-weight: bold; color: ${C_GREEN_DARK}; background: ${C_GREEN_SOFT}; border-right: 4px solid ${C_GREEN_MAIN}; padding: 5px 10px; border-radius: 6px; margin-top: 4px; }
-      .sa-prep-pill { background: ${C_WHITE}; color: ${C_GREEN_DARK}; border: 1.5px solid ${C_GREEN_MAIN}; border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: bold; cursor: pointer; }
+      .sa-tool-tile span.sa-ico { font-size: 18px; }
+      .sa-tools-section-title {
+        font-size: 12px; font-weight: bold; color: ${C_GREEN_DARK};
+        background: ${C_GREEN_SOFT}; border-right: 4px solid ${C_GREEN_MAIN};
+        padding: 5px 10px; border-radius: 6px; margin-top: 4px;
+      }
+      .sa-prep-pill {
+        background: ${C_WHITE}; color: ${C_GREEN_DARK}; border: 1.5px solid ${C_GREEN_MAIN};
+        border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: bold; cursor: pointer;
+      }
       .sa-prep-pill:hover, .sa-prep-pill:active { background: ${C_GREEN_MAIN}; color: ${C_WHITE}; }
     `;
     (document.head || document.documentElement).appendChild(style);
   }
 
   // =========================================================================
-  // 1. استوديو إعداد الدرس الآلي (يستخرج القوائم المنسدلة والدروس والإثراءات)
+  // استوديو إعداد الدرس الآلي (يستخرج القوائم المنسدلة والدروس والإثراءات)
   // =========================================================================
   function isLessonSetupPage() {
     const txt = document.body ? (document.body.innerText || '') : '';
@@ -255,24 +291,17 @@
 
   function extractStep2ContentSummary() {
     const txt = document.body ? (document.body.innerText || '') : '';
-    const hasEnrich = txt.includes('إثراء') || txt.includes('الإثراءات');
-    const hasAssign = txt.includes('واجب') || txt.includes('الواجبات');
-    const hasExam = txt.includes('اختبار') || txt.includes('الاختبارات');
-    const hasAct = txt.includes('نشاط') || txt.includes('الأنشطة');
     const badges = [];
-    if (hasEnrich) badges.push('💡 إثراءات');
-    if (hasAssign) badges.push('📝 واجبات');
-    if (hasExam) badges.push('📋 اختبارات');
-    if (hasAct) badges.push('✅ أنشطة');
-    return badges.length > 0 ? badges.map(b => `<span style="background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:2px 7px;border-radius:99px;font-size:11px;font-weight:bold;">${b}</span>`).join(' ') : '';
+    if (txt.includes('إثراء') || txt.includes('الإثراءات')) badges.push('💡 إثراءات');
+    if (txt.includes('واجب') || txt.includes('الواجبات')) badges.push('📝 واجبات');
+    if (txt.includes('اختبار') || txt.includes('الاختبارات')) badges.push('📋 اختبارات');
+    if (txt.includes('نشاط') || txt.includes('الأنشطة')) badges.push('✅ أنشطة');
+    return badges.map(b => `<span style="background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:2px 7px;border-radius:99px;font-size:11px;font-weight:bold;">${b}</span>`).join(' ');
   }
 
   function updateLessonStudioBar() {
     const existing = document.getElementById('sa-lesson-studio');
-    if (!isLessonSetupPage()) {
-      if (existing) existing.remove();
-      return;
-    }
+    if (!isLessonSetupPage()) { if (existing) existing.remove(); return; }
     const contentBadges = extractStep2ContentSummary();
     if (existing) {
       const bBox = document.getElementById('sa-studio-badges');
@@ -313,17 +342,18 @@
       bar.querySelectorAll('.sa-mirror-select').forEach(mSel => {
         mSel.onchange = () => {
           const orig = origSelects[Number(mSel.getAttribute('data-orig-idx'))];
-          if (orig) { orig.value = mSel.value; orig.dispatchEvent(new Event('change', { bubbles: true })); setTimeout(() => { document.getElementById('sa-studio-selects').innerHTML = extractLessonSelectsHtml(); bindMirrors(); }, 700); }
+          if (orig) {
+            orig.value = mSel.value;
+            orig.dispatchEvent(new Event('change', { bubbles: true }));
+            setTimeout(() => { document.getElementById('sa-studio-selects').innerHTML = extractLessonSelectsHtml(); bindMirrors(); }, 700);
+          }
         };
       });
     };
     bindMirrors();
 
     document.getElementById('sa-studio-close').onclick = () => bar.remove();
-    document.getElementById('sa-p-refresh-selects').onclick = () => {
-      document.getElementById('sa-studio-selects').innerHTML = extractLessonSelectsHtml();
-      bindMirrors();
-    };
+    document.getElementById('sa-p-refresh-selects').onclick = () => { document.getElementById('sa-studio-selects').innerHTML = extractLessonSelectsHtml(); bindMirrors(); };
     document.getElementById('sa-p-type-lesson').onclick = () => clickOptionByLabel(['درس']);
     document.getElementById('sa-p-type-rev').onclick = () => clickOptionByLabel(['مراجعة']);
     document.getElementById('sa-p-type-exam').onclick = () => clickOptionByLabel(['اختبار']);
@@ -336,9 +366,113 @@
   }
 
   // =========================================================================
-  // 2. إدارة الحالة والتخزين
+  // دوال رصد الطلاب والإطارات (iframes)
   // =========================================================================
-  if (!IS_TOP) return;
+  function findAttendanceButtonInDoc(doc) {
+    if (!doc) return null;
+    const allowedPhrases = ['الحضور والتحفيز', 'رصد الغياب', 'رصد الحضور', 'تحضير الطلاب', 'تسجيل الحضور', 'غياب الطلاب'];
+    const interactiveEls = Array.from(doc.querySelectorAll('a, button, input[type="button"], input[type="submit"], [role="button"], [role="tab"], [onclick]')).filter(el => {
+      if (el.closest && (el.closest('#sa-v51-app') || el.closest('#sa-v51-result-toast') || el.closest('#sa-lesson-studio'))) return false;
+      if (el.closest && el.closest('nav, aside, header, footer, .sidebar, .main-menu, .navbar, [role="navigation"]')) return false;
+      const txt = getControlLabel(el);
+      const href = (el.getAttribute && el.getAttribute('href') ? el.getAttribute('href') : '').toLowerCase();
+      if (txt && txt.length <= 50) {
+        if (txt.includes('تقرير') || txt.includes('إحصائيات') || txt.includes('الجدول') || txt.includes('أبنائ') || txt.includes('طباعة')) return false;
+        if (allowedPhrases.some(p => txt === p || txt.includes(p))) return true;
+      }
+      if (href && (href.includes('lessonattendance') || href.includes('studentattendance') || href.includes('attendance')) && !href.includes('report')) return true;
+      return false;
+    });
+    return interactiveEls[0] || null;
+  }
+
+  function extractCleanName(row) {
+    if (!row) return null;
+    const cells = row.tagName === 'TR' ? Array.from(row.querySelectorAll('td')) : [row];
+    for (const cell of cells) {
+      if (cell.querySelector('select') && cell.querySelectorAll('a, span, div, p').length === 0) continue;
+      const rawLines = (cell.innerText || '').split(/\n|\t/);
+      for (const raw of rawLines) {
+        const cleaned = raw.replace(/\d+/g, '').replace(/[^\u0600-\u06FFa-zA-Z\s]/g, '').trim().replace(/\s+/g, ' ');
+        if (!cleaned || cleaned.length < 7) continue;
+        if (NAME_BLACKLIST.some(b => cleaned === b || cleaned.includes(b))) continue;
+        const words = cleaned.split(' ').filter(w => w.length >= 2);
+        if (words.length >= 3 && words.length <= 6) return cleaned;
+      }
+    }
+    return null;
+  }
+
+  function isStudentAttendanceRow(row) {
+    if (!row || (row.closest && row.closest('#sa-v51-app'))) return false;
+    if (row.closest && row.closest('nav, aside, header, footer, .sidebar, .main-menu')) return false;
+    const text = (row.innerText || '').trim();
+    if (!text || text.length < 6) return false;
+    if (text.includes('اسم الطالب') && (text.includes('الحضور') || text.includes('الإجراءات'))) return false;
+    const controls = Array.from(row.querySelectorAll('button, a, label, span, div, input[type="radio"], input[type="checkbox"], select'));
+    const hasPresentWord = controls.some(b => { const t = getControlLabel(b); return t === 'حاضر' || t === 'حضور'; });
+    const hasAbsentWord = controls.some(b => { const t = getControlLabel(b); return t === 'غائب' || t === 'غياب' || t === 'متأخر'; });
+    const hasRadioOrCheck = row.querySelectorAll('input[type="radio"], input[type="checkbox"]').length >= 1;
+    const hasAttendanceSelect = Array.from(row.querySelectorAll('select')).some(sel => Array.from(sel.options).some(o => o.text.includes('حاضر') || o.text.includes('غائب')));
+    if (!(hasPresentWord && hasAbsentWord) && !hasRadioOrCheck && !hasAttendanceSelect) return false;
+    return Boolean(extractCleanName(row));
+  }
+
+  function collectStudentsFromDocument(doc, skipAppCheck) {
+    const found = [];
+    const strictRows = Array.from(doc.querySelectorAll('table tbody tr, table tr, .row, .list-group-item, .card'))
+      .filter(r => (!skipAppCheck ? !r.closest('#sa-v51-app') : true) && isStudentAttendanceRow(r));
+    for (const row of strictRows) {
+      const name = extractCleanName(row);
+      if (name && !found.some(x => x.name === name)) found.push({ name, rowEl: row });
+    }
+    return found;
+  }
+
+  function applyDomRowState(row, isPresent) {
+    if (!row) return;
+    row.style.backgroundColor = isPresent ? C_GREEN_SOFT : C_RED_SOFT;
+    const targetWord = isPresent ? 'حاضر' : 'غائب';
+    const textBtn = Array.from(row.querySelectorAll('button, a, label, span')).find(b => getControlLabel(b) === targetWord);
+    if (textBtn) {
+      textBtn.click();
+      const associatedInput = textBtn.querySelector('input') || (textBtn.htmlFor ? document.getElementById(textBtn.htmlFor) : null);
+      if (associatedInput && !associatedInput.checked) {
+        associatedInput.checked = true;
+        associatedInput.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      return;
+    }
+    const sel = Array.from(row.querySelectorAll('select')).find(s => Array.from(s.options).some(o => o.text.includes('حاضر') || o.text.includes('غائب')));
+    if (sel) {
+      const opt = Array.from(sel.options).find(o => o.text.includes(targetWord));
+      if (opt && sel.value !== opt.value) { sel.value = opt.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+  }
+
+  if (!IS_TOP) {
+    if (window.saFrameAgentV51) return;
+    window.saFrameAgentV51 = true;
+    function scanFrameStudents(forceSend) {
+      try {
+        const collected = collectStudentsFromDocument(document, true);
+        const list = [];
+        collected.forEach((item, idx) => { item.rowEl.setAttribute('data-sa-idx', String(idx)); list.push({ idx, name: item.name }); });
+        if (list.length > 0) window.top.postMessage({ type: 'SA_V51_STUDENTS', students: list, force: Boolean(forceSend) }, '*');
+      } catch (e) {}
+    }
+    window.addEventListener('message', (ev) => {
+      try {
+        if (!ev.data || typeof ev.data !== 'object') return;
+        if (ev.data.type === 'SA_V51_FORCE_SCAN') scanFrameStudents(true);
+        else if (ev.data.type === 'SA_V51_CLICK_ATT_BTN') { const t = findAttendanceButtonInDoc(document); if (t) triggerFullClick(t); }
+        else if (ev.data.type === 'SA_V51_SET_STATE') { const r = document.querySelector(`[data-sa-idx="${ev.data.idx}"]`); if (r) applyDomRowState(r, ev.data.present); }
+      } catch (e) {}
+    });
+    setInterval(() => scanFrameStudents(false), 500);
+    return;
+  }
+
   if (window.smartAttendanceV51) return;
   window.smartAttendanceV51 = true;
 
@@ -353,14 +487,16 @@
     return null;
   }
 
+  // ✅ إرجاع مفتاح الكاش الأصلي v2 حتى لا تختفي الحصص المحفوظة
   const APP_PHASE_KEY = 'sa_v51_app_phase';
-  const WEEKS_CACHE_KEY = 'sa_v51_weeks_cache_map_v3';
+  const WEEKS_CACHE_KEY = 'sa_v51_weeks_cache_map_v2';
   const WEEK_OFFSET_KEY = 'sa_v51_week_offset';
   const VIEW_MODE_KEY = 'sa_v51_view_mode';
   const SELECTED_DAY_IDX_KEY = 'sa_v51_selected_day_idx';
   const MANUAL_LOCK_KEY = 'sa_v51_manual_lock';
   const CURRENT_SLOT_ID_KEY = 'sa_v51_current_slot_id';
 
+  let activeStudentsList = [];
   let weeksCacheMap = safeJsonParse(getStageState(WEEKS_CACHE_KEY), {});
   let currentWeekOffset = Number(getStageState(WEEK_OFFSET_KEY) || '0');
   let viewMode = getStageState(VIEW_MODE_KEY) || 'weekly';
@@ -368,7 +504,6 @@
   let scheduleFilter = 'all';
   let lastScheduleRenderKey = '';
   let lastToggleTs = 0;
-  let currentUiMode = 'minimized';
 
   function getAppPhase() { return getStageState(APP_PHASE_KEY) || 'IDLE_LOGIN'; }
   function setAppPhase(phase) { setStageState(APP_PHASE_KEY, phase); }
@@ -399,7 +534,6 @@
     return daysCount >= 3 || pathOnly.includes('schedule') || pathOnly.includes('timetable');
   }
 
-  // ✅ فحص مطابقة تاريخ الصفحة الحالية مع تاريخ الأسبوع المختار داخل الأداة
   function isCurrentPageMatchingWeekOffset(offset) {
     const dates = getWeekDatesMap(offset);
     const pageText = document.body ? (document.body.innerText || '') : '';
@@ -429,7 +563,6 @@
 
   function scrapeFullScheduleFromPage(forceRender) {
     if (!detectTimetablePageOnPage()) return [];
-    // ⚠️ منع سحب حصص أسبوع ووضعها داخل أسبوع آخر إذا كان التاريخ غير مطابق
     if (!isCurrentPageMatchingWeekOffset(currentWeekOffset)) {
       updateSyncStatusText('⚠️ تنبيه: الأسبوع المعروض داخل الأداة يختلف عن الأسبوع المفتوح في المنصة. اضغط سهم الأسبوع داخل جدول مدرستي ثم اضغط «سحب / تحديث».');
       return [];
@@ -476,6 +609,7 @@
       updateSyncStatusText('');
       saveScheduleForOffset(currentWeekOffset, extracted);
       renderScheduleDashboard(true);
+      renderToolsDashboard();
     }
     return extracted;
   }
@@ -513,14 +647,99 @@
     renderScheduleDashboard(true);
   }
 
+  function findMadrasatiLinkByKeywords(keywords, excludeKeywords) {
+    const links = Array.from(document.querySelectorAll('a[href]')).filter(a => !a.closest('#sa-v51-app'));
+    const ex = excludeKeywords || ['parent', 'children', 'guardian', 'family', 'أبنائ', 'الأبناء'];
+    for (const a of links) {
+      const txt = getControlLabel(a);
+      const href = (a.getAttribute('href') || '').toLowerCase();
+      if (!href || href === '#' || href.startsWith('javascript:')) continue;
+      if (ex.some(e => href.includes(e) || txt.includes(e))) continue;
+      if (keywords.some(k => txt.includes(k) || href.includes(k.toLowerCase()))) return a.href;
+    }
+    return null;
+  }
+
+  function openMadrasatiSection(keywords, sectionName) {
+    setAppPhase('TOOLS_BROWSING');
+    setManualLock('minimized');
+    applyUiMode('minimized');
+    const url = findMadrasatiLinkByKeywords(keywords);
+    if (url) window.location.href = url;
+    else showErrorPopup(`لم يتم العثور على رابط «${sectionName}» في الصفحة الحالية.\nافتح القائمة الجانبية في المنصة أو عد إلى الرئيسية ثم أعد المحاولة.`);
+  }
+
   function showErrorPopup(msg) {
     const existing = document.getElementById('sa-err-modal'); if (existing) existing.remove();
     const overlay = document.createElement('div');
     overlay.id = 'sa-err-modal';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,0.55);display:flex;align-items:center;justify-content:center;padding:16px;direction:rtl;font-family:Tahoma,sans-serif;';
-    overlay.innerHTML = `<div style="background:${C_WHITE};border:3px solid ${C_RED_MAIN};border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center;"><div style="font-size:32px;">⚠️</div><div style="font-size:13.5px;color:${C_RED_DARK};line-height:1.6;margin:10px 0 14px;">${msg}</div><button id="sa-err-close" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:9px 22px;border-radius:9px;font-weight:bold;cursor:pointer;width:100%;">حسناً</button></div>`;
+    overlay.innerHTML = `<div style="background:${C_WHITE};border:3px solid ${C_RED_MAIN};border-radius:16px;padding:20px;max-width:340px;width:100%;text-align:center;"><div style="font-size:32px;">⚠️</div><div style="font-size:13.5px;color:${C_RED_DARK};line-height:1.6;margin:10px 0 14px;white-space:pre-line;">${msg}</div><button id="sa-err-close" type="button" style="background:${C_RED_MAIN};color:${C_WHITE};border:none;padding:9px 22px;border-radius:9px;font-weight:bold;cursor:pointer;width:100%;">حسناً</button></div>`;
     document.body.appendChild(overlay);
     document.getElementById('sa-err-close').onclick = () => overlay.remove();
+  }
+
+  function renderStudentsListUI() {
+    const box = document.getElementById('sa-students-list-box');
+    const pNum = document.getElementById('sa-present-num');
+    const aNum = document.getElementById('sa-absent-num');
+    if (!box) return;
+    if (!activeStudentsList || activeStudentsList.length === 0) {
+      box.innerHTML = `<div style="text-align:center;color:${C_GREEN_DARK};padding:20px 12px;font-size:13.5px;">اضغط زر <b>«✅ رصد الحضور»</b> على أي حصة من جدولك لجلب قائمة الطلاب هنا.</div>`;
+      if (pNum) pNum.textContent = '0';
+      if (aNum) aNum.textContent = '0';
+      return;
+    }
+    const presentCount = activeStudentsList.filter(s => s.present).length;
+    if (pNum) pNum.textContent = String(presentCount);
+    if (aNum) aNum.textContent = String(activeStudentsList.length - presentCount);
+    box.innerHTML = activeStudentsList.map((st, idx) => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid ${C_GREEN_SOFT};background:${st.present ? C_GREEN_SOFT : C_RED_SOFT};border-radius:6px;margin-bottom:4px;">
+        <span style="font-size:13px;font-weight:bold;color:${st.present ? C_GREEN_DARK : C_RED_DARK};">${idx + 1}. ${st.name}</span>
+        <button type="button" class="sa-st-toggle-btn" data-idx="${idx}" style="background:${st.present ? C_GREEN_MAIN : C_RED_MAIN};color:${C_WHITE};border:none;padding:4px 10px;border-radius:6px;font-size:11.5px;font-weight:bold;cursor:pointer;">${st.present ? 'حاضر' : 'غائب'}</button>
+      </div>
+    `).join('');
+    box.querySelectorAll('.sa-st-toggle-btn').forEach(btn => {
+      btn.onclick = () => {
+        const i = Number(btn.getAttribute('data-idx'));
+        activeStudentsList[i].present = !activeStudentsList[i].present;
+        const st = activeStudentsList[i];
+        document.querySelectorAll('iframe').forEach(fr => {
+          try { fr.contentWindow.postMessage({ type: 'SA_V51_SET_STATE', idx: st.idx, present: st.present }, '*'); } catch (e) {}
+        });
+        renderStudentsListUI();
+      };
+    });
+  }
+
+  window.addEventListener('message', (ev) => {
+    try {
+      if (!ev.data || typeof ev.data !== 'object') return;
+      if (ev.data.type === 'SA_V51_STUDENTS' && Array.isArray(ev.data.students)) {
+        if (activeStudentsList.length === 0 || ev.data.force) {
+          activeStudentsList = ev.data.students.map(s => ({ idx: s.idx, name: s.name, present: true }));
+          renderStudentsListUI();
+        }
+      }
+    } catch (e) {}
+  });
+
+  function renderToolsDashboard() {
+    const progWrap = document.getElementById('sa-tools-progress-card');
+    if (!progWrap) return;
+    const weekList = getCachedScheduleForOffset(currentWeekOffset);
+    const total = weekList.length;
+    const done = weekList.filter(s => s.prepared).length;
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    progWrap.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">
+        <span>الإنجاز الأسبوعي (${getWeekRangeLabel(currentWeekOffset)})</span>
+        <span>${pct}% (${done}/${total})</span>
+      </div>
+      <div style="width:100%;height:10px;background:${C_GREEN_SOFT};border:1px solid ${C_GREEN_MAIN};border-radius:99px;overflow:hidden;">
+        <div style="width:${pct}%;height:100%;background:${C_GREEN_MAIN};border-radius:99px;"></div>
+      </div>
+    `;
   }
 
   function switchTab(tabName) {
@@ -538,7 +757,8 @@
       map[k].btn.style.border = `1.5px solid ${C_GREEN_MAIN}`;
     });
     if (tabName === 'schedule') { setAppPhase('SCHEDULE_VIEW'); renderScheduleDashboard(true); }
-    else if (tabName === 'tools') { setAppPhase('TOOLS_BROWSING'); }
+    else if (tabName === 'attendance') { renderStudentsListUI(); }
+    else if (tabName === 'tools') { setAppPhase('TOOLS_BROWSING'); renderToolsDashboard(); }
   }
 
   function renderScheduleDashboard(force) {
@@ -623,6 +843,7 @@
         setStageState(CURRENT_SLOT_ID_KEY, slot.id);
         setAppPhase('ATTENDING_SLOT');
         setManualLock('full');
+        activeStudentsList = [];
         switchTab('attendance');
         openSlotSafe(slot);
       };
@@ -634,7 +855,6 @@
     const miniCard = document.getElementById('sa-v51-mini-card');
     const fullWrap = document.getElementById('sa-v51-full-wrap');
     if (!app || !miniCard || !fullWrap) return;
-    currentUiMode = mode;
     if (mode === 'minimized') {
       fullWrap.style.display = 'none'; miniCard.style.display = 'flex';
       app.style.inset = 'auto auto 12px 12px'; app.style.width = 'auto'; app.style.height = 'auto';
@@ -655,12 +875,12 @@
     app.style.cssText = `position:fixed;bottom:12px;left:12px;z-index:2147483647;border-radius:14px;background:${C_GREEN_MAIN};border:2px solid ${C_WHITE};box-shadow:0 8px 24px rgba(0,0,0,0.32);font-family:Segoe UI,Tahoma,sans-serif;direction:rtl;display:flex;flex-direction:column;overflow:hidden;`;
     app.innerHTML = `
       <div id="sa-v51-mini-card" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;color:${C_WHITE};cursor:pointer;">
-        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 53.4</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
+        <div><div style="font-weight:bold;font-size:13.5px;">أداة التحضير الذكي 53.5</div><div style="font-size:10.5px;">تصميم: عبد الرحمن الثقفي</div></div>
         <button id="sa-expand-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;padding:6px 12px;border-radius:8px;font-weight:bold;cursor:pointer;">+ فتح</button>
       </div>
       <div id="sa-v51-full-wrap" style="display:none;flex-direction:column;width:100%;height:100%;background:${C_WHITE};">
         <div style="background:${C_GREEN_MAIN};color:${C_WHITE};padding:8px 14px;display:flex;align-items:center;justify-content:space-between;">
-          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 53.4</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
+          <div><div style="font-weight:bold;font-size:15.5px;">أداة التحضير الذكي الشاملة — 53.5</div><div style="font-size:11px;">تصميم: عبد الرحمن الثقفي</div></div>
           <button id="sa-min-toggle-btn" type="button" style="background:${C_WHITE};color:${C_GREEN_DARK};border:none;width:36px;height:36px;border-radius:9px;font-size:20px;font-weight:bold;cursor:pointer;">—</button>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;padding:7px 12px 4px;background:${C_GREEN_SOFT};">
@@ -668,6 +888,7 @@
           <button id="sa-tab-att-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">رصد الحضور</button>
           <button id="sa-tab-tools-btn" type="button" style="padding:8px 4px;border-radius:10px;font-weight:bold;font-size:12.5px;cursor:pointer;">أدوات مدرستي</button>
         </div>
+
         <div id="sa-pane-schedule" style="display:flex;flex-direction:column;gap:7px;padding:6px 12px 10px;overflow-y:auto;flex:1;">
           <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:11px;padding:7px 12px;display:flex;flex-direction:column;align-items:center;gap:4px;">
             <div style="display:inline-flex;align-items:center;gap:12px;">
@@ -690,12 +911,54 @@
           <button id="sa-sync-schedule-btn" type="button" style="width:100%;background:${C_GREEN_MAIN};color:${C_WHITE};border:none;padding:8px;border-radius:9px;font-weight:bold;font-size:13px;cursor:pointer;">🔄 سحب / تحديث الجدول من منصة مدرستي</button>
           <div id="sa-week-columns-wrap"></div>
         </div>
-        <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:8px;padding:12px;overflow-y:auto;flex:1;">
-          <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:10px;text-align:center;font-weight:bold;color:${C_GREEN_DARK};">✅ كشف رصد حضور الطلاب</div>
-          <div style="text-align:center;color:${C_GREEN_DARK};padding:20px;border:1.5px dashed ${C_GREEN_MAIN};border-radius:12px;">اضغط «✅ رصد الحضور» من بطاقة أي حصة لجلب طلابها هنا.</div>
+
+        <div id="sa-pane-attendance" style="display:none;flex-direction:column;gap:8px;padding:8px 12px 12px;overflow-y:auto;flex:1;">
+          <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:8px 10px;text-align:center;font-size:13px;font-weight:bold;color:${C_GREEN_DARK};">✅ كشف رصد حضور الطلاب (منفصل عن إعداد الدرس)</div>
+          <div id="sa-students-list-box" style="flex:1;min-height:140px;overflow-y:auto;background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:8px;"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+            <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};color:${C_GREEN_DARK};padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">✅ الحاضرون: <span id="sa-present-num">0</span></div>
+            <div style="background:${C_RED_SOFT};border:1.5px solid ${C_RED_MAIN};color:${C_RED_DARK};padding:7px;border-radius:10px;text-align:center;font-size:14px;font-weight:bold;">❌ الغائبون: <span id="sa-absent-num">0</span></div>
+          </div>
         </div>
-        <div id="sa-pane-tools" style="display:none;flex-direction:column;gap:8px;padding:12px;overflow-y:auto;flex:1;">
-          <div style="background:${C_GREEN_SOFT};border:1.5px solid ${C_GREEN_MAIN};border-radius:10px;padding:10px;text-align:center;font-weight:bold;color:${C_GREEN_DARK};">🧰 أدوات منصة مدرستي (تصفح حر بدون عودة للجدول)</div>
+
+        <div id="sa-pane-tools" style="display:none;flex-direction:column;gap:8px;padding:8px 12px 16px;overflow-y:auto;flex:1;">
+          <div id="sa-tools-progress-card" style="background:${C_WHITE};border:1.5px solid ${C_GREEN_MAIN};border-radius:12px;padding:10px 12px;"></div>
+          <div class="sa-tools-section-title">المقررات والمصادر</div>
+          <div class="sa-tools-grid">
+            <button data-sec="pathways" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🧭</span>المسارات التعليمية</button>
+            <button data-sec="courses" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📚</span>مقرراتي</button>
+            <button data-sec="assignments" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📝</span>الواجبات</button>
+            <button data-sec="exams" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📋</span>الاختبارات</button>
+            <button data-sec="enrichments" class="sa-tool-tile sa-tile-green"><span class="sa-ico">💡</span>بنك الإثراءات</button>
+            <button data-sec="schedule" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📅</span>الجدول الدراسي</button>
+            <button data-sec="activities" class="sa-tool-tile sa-tile-green"><span class="sa-ico">✅</span>الأنشطة والمهام</button>
+            <button data-sec="qbank" class="sa-tool-tile sa-tile-white"><span class="sa-ico">❓</span>بنك الأسئلة</button>
+            <button data-sec="extralessons" class="sa-tool-tile sa-tile-green"><span class="sa-ico">➕</span>الحصص الإضافية</button>
+            <button data-sec="discussions" class="sa-tool-tile sa-tile-white"><span class="sa-ico">💭</span>لوحات النقاش</button>
+            <button data-sec="sources" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📖</span>المصادر التعليمية</button>
+          </div>
+          <div class="sa-tools-section-title">سجلات المتابعة اليومية</div>
+          <div class="sa-tools-grid">
+            <button data-sec="track_settings" class="sa-tool-tile sa-tile-white"><span class="sa-ico">⚙️</span>إعدادات المتابعة</button>
+            <button data-sec="track_classes" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📒</span>سجلات متابعة الفصول</button>
+            <button data-sec="final_grades" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🎓</span>سجل الدرجات النهائي</button>
+            <button data-sec="student_alerts" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🔔</span>إشعارات الطلاب</button>
+          </div>
+          <div class="sa-tools-section-title">التقارير والإحصائيات</div>
+          <div class="sa-tools-grid">
+            <button data-sec="teacher_reports" class="sa-tool-tile sa-tile-green"><span class="sa-ico">📊</span>تقارير المعلم</button>
+            <button data-sec="student_reports" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📈</span>تقارير الطلاب</button>
+          </div>
+          <div class="sa-tools-section-title">التواصل المجتمعي وأقسام المنصة</div>
+          <div class="sa-tools-grid">
+            <button data-sec="messages" class="sa-tool-tile sa-tile-white"><span class="sa-ico">✉️</span>الرسائل</button>
+            <button data-sec="meetings" class="sa-tool-tile sa-tile-green"><span class="sa-ico">👥</span>اللقاءات</button>
+            <button data-sec="announcements" class="sa-tool-tile sa-tile-white"><span class="sa-ico">📢</span>الإعلانات</button>
+            <button data-sec="inquiries" class="sa-tool-tile sa-tile-green"><span class="sa-ico">❓</span>استفسارات الطلاب</button>
+            <button data-sec="students_list" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🧑‍🎓</span>قائمة الطلاب</button>
+            <button data-sec="calendar" class="sa-tool-tile sa-tile-green"><span class="sa-ico">🗓️</span>التقويم</button>
+            <button data-sec="tickets" class="sa-tool-tile sa-tile-white"><span class="sa-ico">🛠️</span>البلاغات</button>
+          </div>
         </div>
       </div>
     `;
@@ -720,8 +983,44 @@
     document.getElementById('sa-filter-unprep').onclick = () => { scheduleFilter = 'unprepared'; renderScheduleDashboard(true); };
     document.getElementById('sa-sync-schedule-btn').onclick = () => scrapeFullScheduleFromPage(true);
 
+    const SECTION_MAP = {
+      pathways: [['المسارات التعليمية', 'pathway'], 'المسارات التعليمية'],
+      courses: [['مقرراتي', 'المقررات', 'course'], 'مقرراتي'],
+      assignments: [['الواجبات', 'assignment'], 'الواجبات'],
+      exams: [['الاختبارات', 'exam', 'quiz'], 'الاختبارات'],
+      enrichments: [['بنك الإثراءات', 'الإثراءات', 'enrichment'], 'بنك الإثراءات'],
+      schedule: [['الجدول الدراسي', 'timetable', 'schedule'], 'الجدول الدراسي'],
+      activities: [['الأنشطة', 'المهام الأدائية', 'activity'], 'الأنشطة والمهام الأدائية'],
+      qbank: [['بنك الاسئلة', 'بنك الأسئلة', 'questionbank'], 'بنك الأسئلة'],
+      extralessons: [['الحصص الإضافية', 'extralesson'], 'الحصص الإضافية'],
+      discussions: [['لوحات النقاش', 'discussion'], 'لوحات النقاش'],
+      sources: [['المصادر التعليمية', 'resource'], 'المصادر التعليمية'],
+      track_settings: [['إعدادات سجلات المتابعة', 'إعدادات المتابعة'], 'إعدادات سجلات المتابعة'],
+      track_classes: [['سجلات متابعة الفصول', 'متابعة الفصول'], 'سجلات متابعة الفصول'],
+      final_grades: [['سجل الدرجات النهائي', 'الدرجات النهائي'], 'سجل الدرجات النهائي'],
+      student_alerts: [['اشعارات الطلاب', 'إشعارات الطلاب'], 'إشعارات الطلاب'],
+      teacher_reports: [['تقارير المعلم', 'التقارير والإحصائيات'], 'تقارير المعلم'],
+      student_reports: [['تقارير الطلاب'], 'تقارير الطلاب'],
+      messages: [['الرسائل', 'message'], 'الرسائل'],
+      meetings: [['اللقاءات', 'meeting'], 'اللقاءات'],
+      announcements: [['الإعلانات', 'announcement'], 'الإعلانات'],
+      inquiries: [['استفسارات الطلاب', 'inquiry'], 'استفسارات الطلاب'],
+      students_list: [['قائمة الطلاب', 'student'], 'قائمة الطلاب'],
+      calendar: [['التقويم', 'calendar'], 'التقويم'],
+      tickets: [['البلاغات', 'ticket'], 'البلاغات']
+    };
+
+    document.querySelectorAll('#sa-pane-tools [data-sec]').forEach(btn => {
+      btn.onclick = () => {
+        const entry = SECTION_MAP[btn.getAttribute('data-sec')];
+        if (entry) openMadrasatiSection(entry[0], entry[1]);
+      };
+    });
+
     if (getManualLock() === 'full') applyUiMode('full');
     renderScheduleDashboard(true);
+    renderToolsDashboard();
+    renderStudentsListUI();
   }
 
   buildAppUI();
